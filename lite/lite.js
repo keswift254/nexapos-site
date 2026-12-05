@@ -4059,13 +4059,18 @@
     for (var i = 0; i < source.items.length; i++) {
       (function (item) {
         var left = refundLeft(item);
-        var row = make('div', 'refline' + (left < 1 ? ' done' : ''));
+        // a line the main till sold by the pack (Chemist features) is refunded there
+        var pack = core.isPackLine(item);
+        var row = make('div', 'refline' + (left < 1 || pack ? ' done' : ''));
         var top = make('div', 'top');
-        top.appendChild(make('div', 'name', item.itemName));
+        top.appendChild(make('div', 'name', pack ? item.itemName + ' ' + item.packName + ' (' + item.packUnits + ')' : item.itemName));
         top.appendChild(make('div', 'amount', money(item.unitPriceCents)));
         row.appendChild(top);
         row.appendChild(make('div', 'sku', 'Sold ' + item.quantity + ' \u00b7 already refunded ' + (item.quantity - left) + ' \u00b7 left ' + left));
-        if (left > 0) {
+        if (pack && left > 0) {
+          row.appendChild(make('div', 'sku', 'Sold by the pack - refund it on the main till.'));
+        }
+        if (left > 0 && !pack) {
           r.quantity[item.id] = r.quantity[item.id] || 0;
           var stepper = make('div', 'stepper');
           var minus = make('button', 'secondary', '\u2212');
