@@ -3112,6 +3112,7 @@
       loadSaleForRefund: loadSaleForRefund,
       quoteRefund: function (source, choices) { return options.sale.quoteRefund(source, choices); },
       whyNotRefundable: function (source) { return options.sale.whyNotRefundable(source); },
+      isPackLine: function (item) { return options.sale.isPackLine(item); },
       refundSale: refundSale,
       startOnline: startOnline,
       checkOnline: checkOnline,

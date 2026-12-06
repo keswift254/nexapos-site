@@ -515,6 +515,14 @@
     return { byId: byId, order: order };
   }
 
+  /**
+   * A line the main till sold by the pack (Chemist features, app 1.0.100: "2 x Strip (10)"). Its stock goes back as packs x
+   * units, which only the main till works out, so it is refunded there (the shop's server refuses it from here too).
+   */
+  function isPackLine(item) {
+    return item.packUnits !== null && item.packUnits !== undefined;
+  }
+
   /** Why this sale cannot be refunded at all (RefundableSale.whyNot), or null. */
   function whyNotRefundable(source) {
     var sale = source.sale;
@@ -525,10 +533,18 @@
       return 'Only a paid sale can be refunded.';
     }
     var lines = refundLines(source);
+    var packsLeft = false;
     for (var i = 0; i < lines.order.length; i++) {
-      if (lines.byId[lines.order[i]].remaining > 0) {
-        return null;
+      var line = lines.byId[lines.order[i]];
+      if (line.remaining > 0) {
+        if (!isPackLine(line.item)) {
+          return null;
+        }
+        packsLeft = true;
       }
+    }
+    if (packsLeft) {
+      return 'What is left of this sale was sold by the pack - refund it on the main till.';
     }
     return 'This sale has already been refunded in full.';
   }
@@ -555,6 +571,9 @@
       var line = lines.hasOwnProperty(choice.itemId) ? lines[choice.itemId] : null;
       if (!line) {
         return fail('That item is not part of this sale.');
+      }
+      if (isPackLine(line.item)) {
+        return fail(line.item.itemName + ' was sold by the pack - refund it on the main till.');
       }
       if (seen.hasOwnProperty(choice.itemId)) {
         return fail('An item is listed twice.');
@@ -776,6 +795,7 @@
     buildRefund: buildRefund,
     roundedShare: roundedShare,
     whyNotRefundable: whyNotRefundable,
+    isPackLine: isPackLine,
     refundLines: refundLines,
     MAX_REFUND_REASON: MAX_REFUND_REASON,
     dayOf: dayOf,

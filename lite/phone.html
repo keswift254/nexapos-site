@@ -39,7 +39,7 @@
     <p>This phone will pass your shop's M-Pesa payment messages on to NexaPOS, so your tills can check a customer's M-Pesa code against the real message.</p>
     <p class="muted">Only payments you receive are kept. Your balance, and anything you send or withdraw, is dropped unread.</p>
 
-    <div id="no-key" class="notice warn hidden">This page has no key. On your till open <b>Settings &gt; M-Pesa Till Phone &gt; Set up a phone</b>, then scan the code it shows with this phone's camera.</div>
+    <div id="no-key" class="notice warn hidden">This page has no key. On your till open <b>Settings &gt; M-Pesa Till Phone &gt; Set up a phone</b> (or, to send to the shop's PC over the Wi-Fi, <b>Over the shop's Wi-Fi &gt; Set up the till phone</b> on the PC), then scan the code it shows with this phone's camera.</div>
 
     <div id="with-key" class="hidden">
       <div class="card">
@@ -121,6 +121,68 @@
 
       <p class="muted">You can go back and forth between Shortcuts and this page: this phone remembers the key for 2 hours, then forgets it. Close this page when you have finished.</p>
     </div>
+
+    <div id="with-wifi" class="hidden">
+      <div class="card">
+        <h2>Over the shop's Wi-Fi: your PC's address and key</h2>
+        <p>This phone can also send each payment message straight to your shop's PC over your own Wi-Fi, so the tills can check an M-Pesa code even when the internet is down. This phone and the PC must be on the same Wi-Fi or router, and NexaPOS must be open on the PC.</p>
+        <p class="muted">This key is not the one for the shop server. Keep it to yourself: whoever has it can send your PC made-up payment messages.</p>
+        <div class="label">ADDRESS (FOR THE IPHONE SHORTCUTS)</div>
+        <div class="value" id="wifi-address"></div>
+        <button type="button" id="copy-wifi-address">Copy address</button>
+        <div class="label">KEY</div>
+        <div class="value" id="wifi-key"></div>
+        <button type="button" id="copy-wifi-key">Copy key</button>
+        <div class="label">LINK (FOR THE ANDROID APP)</div>
+        <button type="button" id="copy-wifi-link">Copy link</button>
+        <div id="wifi-said"></div>
+        <p class="muted">To check that this phone reaches the PC, open <a id="wifi-check" href="#" target="_blank" rel="noopener noreferrer">the PC's page</a> while this phone is on the shop's Wi-Fi: it should say <b>NexaPOS is receiving M-Pesa payments</b>. If it does not open, check that this phone is on the shop's Wi-Fi (not mobile data), that NexaPOS is open on the PC, and that the address is the one the PC shows.</p>
+      </div>
+
+      <div class="card">
+        <h2>On an iPhone: two more shortcuts</h2>
+        <p>Each shortcut sends to one place, so when the internet is down the one for the PC still runs, and when this phone is away from the shop's Wi-Fi the ones for the shop server still run.</p>
+        <p><b>If this phone already passes the messages on to the shop server</b> (it has the two NexaPOS shortcuts, Ksh and Confirmed):</p>
+        <ol>
+          <li>Open the <b>Shortcuts</b> app. Press and hold the shortcut whose <b>Message contains</b> is <code>Ksh</code> and tap <b>Duplicate</b>. Open the copy.</li>
+          <li>Tap its <b>URL</b>, delete it, and paste the <b>address</b> from above (use Copy address first). It starts with <code>http://</code>.</li>
+          <li>Under <b>Request Body</b>, tap the right box of the <code>key</code> row, delete the key in it, and paste the <b>key</b> from above (use Copy key first). Leave the <code>text</code> and <code>sender</code> rows as they are.</li>
+          <li>Check that <b>Automation</b> is on and <b>Confirm Before Run</b> is off, then tap the back arrow to save.</li>
+          <li>Do the same with the shortcut whose <b>Message contains</b> is <code>Confirmed</code> (for banks that write KES).</li>
+        </ol>
+        <p><b>If this phone has no NexaPOS shortcuts yet:</b></p>
+        <ol>
+          <li>Open <b>Shortcuts</b>, tap <b>+</b>, then <b>Edit</b>, <b>Automation</b> and <b>Message</b>. Set <b>Message contains</b> to <code>Ksh</code>.</li>
+          <li>Tap <b>Search</b>, type <code>Get Contents of URL</code> and tap it. Tap its <b>URL</b> and paste the <b>address</b> from above.</li>
+          <li>Tap the small arrow at the end of the address. Set <b>Method</b> to <b>POST</b>; <b>Request Body</b> must say <b>JSON</b>.</li>
+          <li>Tap <b>Add new field</b>, choose <b>Text</b>: in its left box type <code>key</code>, in its right box paste the <b>key</b> from above.</li>
+          <li>Tap <b>Add new field</b>, choose <b>Text</b>: in its left box type <code>text</code>; tap its right box and tap <b>Message</b> above the keyboard, so a blue <b>Message</b> bubble appears.</li>
+          <li>Tap <b>Add new field</b>, choose <b>Text</b>: in its left box type <code>sender</code>; tap its right box, tap <b>Message</b> above the keyboard, then tap the blue bubble and choose <b>Sender</b>.</li>
+          <li>Check that <b>Automation</b> is on and <b>Confirm Before Run</b> is off, then tap the back arrow to save.</li>
+          <li>Press and hold the new shortcut, tap <b>Duplicate</b>, open the copy and change <b>Message contains</b> to <code>Confirmed</code> (for banks that write KES).</li>
+        </ol>
+        <p class="muted">The first time a shortcut sends to the PC, the iPhone may ask to let Shortcuts find devices on your local network: tap <b>Allow</b>. If you tapped Don't Allow, turn it on in <b>Settings &gt; Privacy &amp; Security &gt; Local Network &gt; Shortcuts</b>.</p>
+        <p class="muted">The PC's address can change when the router restarts. If the PC one day shows another address after <b>Receiving at</b>, put the new address in both Wi-Fi shortcuts. To stop it changing, ask whoever looks after your router to reserve the PC's address.</p>
+      </div>
+
+      <div class="card">
+        <h2>On an Android phone</h2>
+        <p>NexaPOS sends the messages to the PC by itself, and finds the PC again by itself if its address changes. It needs NexaPOS 2.1.3 or later on this phone.</p>
+        <ol>
+          <li>Tap <b>Copy link</b> above.</li>
+          <li>Open NexaPOS and go to <b>Settings &gt; M-Pesa Till Phone &gt; M-Pesa messages from this phone</b>. (On a phone that only passes on M-Pesa messages, NexaPOS opens there.)</li>
+          <li>Under <b>Over the shop's Wi-Fi, to the PC</b>, paste the link and tap <b>Turn on</b>. When Android asks, allow NexaPOS to receive text messages.</li>
+          <li>Tap <b>Test</b>. It should say <b>The PC answered: it takes this phone's messages</b>.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h2>Try it</h2>
+        <p>Lock this phone and check your M-Pesa balance, so that a message arrives. On the PC, <b>Settings &gt; M-Pesa Till Phone &gt; Over the shop's Wi-Fi</b> lists it under <b>Messages from the till phone</b>, as <b>Not a payment received - dropped unread</b>: a balance is not a payment.</p>
+      </div>
+
+      <p class="muted">This phone remembers the PC's address and key for 2 hours, then forgets them. Close this page when you have finished.</p>
+    </div>
   </div>
   <script>
     // The page a shop's phone opens (by scanning the code on the till) to be set up as the shop's "M-Pesa till phone".
@@ -133,8 +195,8 @@
       var STORE = 'nexapos-phone-key';
       function el(id) { return document.getElementById(id); }
       function show(id, visible) { el(id).className = el(id).className.replace(/\s*\bhidden\b/g, '') + (visible ? '' : ' hidden'); }
-      function say(kind, text) {
-        var box = el('said');
+      function say(kind, text, where) {
+        var box = el(where || 'said');
         box.innerHTML = '';
         if (!text) { return; }
         var note = document.createElement('div');
@@ -159,32 +221,88 @@
         return '';
       }
 
+      // Over the shop's Wi-Fi, to the shop's PC: the PC's code is a link ending #w=<the PC's key>&a=<its address>:<port>
+      // (lib/domain/services/wifi_till_listener.dart). The same rule as the Android app's (wifiTillSetupFrom).
+      var WIFI_STORE = 'nexapos-phone-wifi';
+      var WIFI_KEY_PATTERN = /^nwk_[a-f0-9]{48}$/;
+      function wifiAddressOk(address) {
+        var m = /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3}):([0-9]{1,5})$/.exec(address || '');
+        if (!m) { return false; }
+        for (var i = 1; i <= 4; i++) {
+          if (parseInt(m[i], 10) > 255) { return false; }
+        }
+        var port = parseInt(m[5], 10);
+        return port >= 1 && port <= 65535;
+      }
+      function wifiOk(wifi) { return !!wifi && typeof wifi.key === 'string' && WIFI_KEY_PATTERN.test(wifi.key) && wifiAddressOk(wifi.address); }
+      function wifiFromLink(hash) {
+        var k = /(?:^#|&)w=(nwk_[a-f0-9]{48})(?:&|$)/.exec(hash);
+        var a = /(?:^#|&)a=([0-9.]+:[0-9]{1,5})(?:&|$)/.exec(hash);
+        var wifi = k && a ? { key: k[1], address: a[1] } : null;
+        return wifiOk(wifi) ? wifi : null;
+      }
+      function rememberedWifi() {
+        try {
+          var saved = JSON.parse(window.localStorage.getItem(WIFI_STORE) || 'null');
+          if (wifiOk(saved) && typeof saved.when === 'number' && now() - saved.when < REMEMBER_MS && saved.when <= now()) {
+            return { key: saved.key, address: saved.address };
+          }
+          window.localStorage.removeItem(WIFI_STORE); // too old (or unreadable): forgotten
+        } catch (e) { /* no storage: nothing remembered */ }
+        return null;
+      }
+      function forgetLink() {
+        try {
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+        } catch (e) { /* the address keeps the key, which still works */ }
+      }
+
+      // A new code opened in this same tab changes only the part after the #, which does not load the page again: load it
+      // again, so the new key is read. (Taking the key out of the address with replaceState fires no such event.)
+      window.onhashchange = function () {
+        if (/^#(?:k|w|a)=/.test(window.location.hash || '')) { window.location.reload(); }
+      };
+
+      var hash = window.location.hash || '';
       var key = '';
-      var fromLink = /^#k=(npk_[a-f0-9]{48})$/.exec(window.location.hash || '');
+      var wifi = null;
+      var fromLink = /^#k=(npk_[a-f0-9]{48})$/.exec(hash);
+      var wifiLink = fromLink ? null : wifiFromLink(hash);
       if (fromLink) {
         key = fromLink[1];
         var kept = false;
         try { window.sessionStorage.setItem(STORE, key); kept = window.sessionStorage.getItem(STORE) === key; } catch (e) { kept = false; }
         try { window.localStorage.setItem(STORE, JSON.stringify({ key: key, when: now() })); kept = kept || remembered() === key; } catch (e1) { /* sessionStorage alone */ }
+        if (kept) { forgetLink(); }
+      } else if (wifiLink) {
+        wifi = wifiLink;
+        var keptWifi = false;
+        var asText = JSON.stringify({ key: wifi.key, address: wifi.address });
+        try { window.sessionStorage.setItem(WIFI_STORE, asText); keptWifi = window.sessionStorage.getItem(WIFI_STORE) === asText; } catch (e4) { keptWifi = false; }
         try {
-          if (kept && window.history && window.history.replaceState) {
-            window.history.replaceState(null, '', window.location.pathname);
-          }
-        } catch (e2) { /* the address keeps the key, which still works */ }
+          window.localStorage.setItem(WIFI_STORE, JSON.stringify({ key: wifi.key, address: wifi.address, when: now() }));
+          var back = rememberedWifi();
+          keptWifi = keptWifi || (!!back && back.key === wifi.key && back.address === wifi.address);
+        } catch (e5) { /* sessionStorage alone */ }
+        if (keptWifi) { forgetLink(); }
       } else {
         try { key = window.sessionStorage.getItem(STORE) || ''; } catch (e3) { key = ''; }
         if (!KEY_PATTERN.test(key)) { key = remembered(); }
+        try {
+          var inTab = JSON.parse(window.sessionStorage.getItem(WIFI_STORE) || 'null');
+          wifi = wifiOk(inTab) ? { key: inTab.key, address: inTab.address } : null;
+        } catch (e6) { wifi = null; }
+        if (!wifi) { wifi = rememberedWifi(); }
       }
 
-      if (!key) {
+      if (!key && !wifi) {
         show('no-key', true);
         return;
       }
-      show('with-key', true);
-      el('address').appendChild(document.createTextNode(ADDRESS));
-      el('key').appendChild(document.createTextNode(key));
 
-      function copy(text, what) {
+      function copy(text, what, where) {
         function fallback() {
           var field = document.createElement('textarea');
           field.value = text;
@@ -196,16 +314,36 @@
           var done = false;
           try { field.setSelectionRange(0, text.length); done = document.execCommand('copy'); } catch (e) { done = false; }
           document.body.removeChild(field);
-          say(done ? 'ok' : 'warn', done ? what + ' copied. Paste it into the shortcut.' : 'Could not copy. Press and hold the text above to copy it.');
+          say(done ? 'ok' : 'warn', done ? what : 'Could not copy. Press and hold the text above to copy it.', where);
         }
         if (window.navigator.clipboard && window.navigator.clipboard.writeText) {
-          window.navigator.clipboard.writeText(text).then(function () { say('ok', what + ' copied. Paste it into the shortcut.'); }, fallback);
+          window.navigator.clipboard.writeText(text).then(function () { say('ok', what, where); }, fallback);
         } else {
           fallback();
         }
       }
-      el('copy-address').onclick = function () { copy(ADDRESS, 'Address'); };
-      el('copy-key').onclick = function () { copy(key, 'Key'); };
+
+      if (wifi) {
+        var wifiAddress = 'http://' + wifi.address + '/payment';
+        var wifiLinkText = 'https://nexapos.cc/lite/phone.html#w=' + wifi.key + '&a=' + wifi.address;
+        show('with-wifi', true);
+        el('wifi-address').appendChild(document.createTextNode(wifiAddress));
+        el('wifi-key').appendChild(document.createTextNode(wifi.key));
+        el('wifi-check').href = 'http://' + wifi.address + '/';
+        el('copy-wifi-address').onclick = function () { copy(wifiAddress, 'Address copied. Paste it into the shortcut.', 'wifi-said'); };
+        el('copy-wifi-key').onclick = function () { copy(wifi.key, 'Key copied. Paste it into the shortcut.', 'wifi-said'); };
+        el('copy-wifi-link').onclick = function () {
+          copy(wifiLinkText, 'Link copied. Paste it into NexaPOS on this phone (see On an Android phone below).', 'wifi-said');
+        };
+      }
+      if (!key) {
+        return;
+      }
+      show('with-key', true);
+      el('address').appendChild(document.createTextNode(ADDRESS));
+      el('key').appendChild(document.createTextNode(key));
+      el('copy-address').onclick = function () { copy(ADDRESS, 'Address copied. Paste it into the shortcut.'); };
+      el('copy-key').onclick = function () { copy(key, 'Key copied. Paste it into the shortcut.'); };
 
       // Sends a line that is not a payment: the shop answers "not a payment" when the key is good, and the till then shows
       // this phone as heard from.

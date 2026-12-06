@@ -1,0 +1,22 @@
+Options -Indexes
+
+# Hidden files (.htaccess, .git, ...) are never served.
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Browser safety for the whole site: the website, the web POS (/app/) and the Lite till (/lite/).
+# - HTTPS only from now on (the site has no plain-HTTP use; the server already redirects).
+# - No guessing file types: every script and WebAssembly file here is served with its real type.
+# - No other site may show these pages inside a frame (a till cannot be tricked into clicks on a hidden copy).
+# - Links to other sites carry only "nexapos.cc", never the page's address.
+# - Location and microphone are never asked for; the camera stays available to this site (barcode scanning).
+<IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=()"
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+</IfModule>

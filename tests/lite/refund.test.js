@@ -285,6 +285,32 @@ test('a line already refunded in full says so, while another line of the sale ca
   assert.ok(Sale.quoteRefund(source, [{ itemId: widget.id, quantity: 1 }]).ok);
 });
 
+test('a line the main till sold by the pack (Chemist features) is refunded on the main till, not here', function () {
+  var scenario = scenarios.refund_manual_item;
+  var source = sourceBefore(scenario, 2);
+  var widget = source.items.filter(function (i) { return i.productId; })[0];
+  var delivery = source.items.filter(function (i) { return !i.productId; })[0];
+  // a line of single units (as every line before 1.0.100, and as the app leaves the keys out when unknown) is not a pack line
+  assert.strictEqual(Sale.isPackLine(widget), false);
+  widget.packUnits = null;
+  assert.strictEqual(Sale.isPackLine(widget), false);
+  widget.packName = 'Strip';
+  widget.packUnits = 10;
+  assert.strictEqual(Sale.isPackLine(widget), true);
+  assert.strictEqual(Sale.quoteRefund(source, [{ itemId: widget.id, quantity: 1 }]).message,
+    widget.itemName + ' was sold by the pack - refund it on the main till.');
+  assert.strictEqual(Sale.quoteRefund(source, [{ itemId: delivery.id, quantity: 1 }, { itemId: widget.id, quantity: 1 }]).message,
+    widget.itemName + ' was sold by the pack - refund it on the main till.');
+  // the other lines of the sale still can be
+  assert.strictEqual(Sale.whyNotRefundable(source), null);
+  assert.ok(Sale.quoteRefund(source, [{ itemId: delivery.id, quantity: 1 }]).ok);
+  // when only pack lines are left, the sale says so when it is opened
+  source.lines.forEach(function (l) { if (l.itemId === delivery.id) { l.refunded = l.quantity; l.remaining = 0; } });
+  assert.strictEqual(Sale.whyNotRefundable(source), 'What is left of this sale was sold by the pack - refund it on the main till.');
+  source.lines.forEach(function (l) { if (l.itemId === widget.id) { l.refunded = l.quantity; l.remaining = 0; } });
+  assert.strictEqual(Sale.whyNotRefundable(source), 'This sale has already been refunded in full.');
+});
+
 test('the discount share never goes below nothing (an earlier refund that took too much) and the cash share stays within the refund', function () {
   var s = scenarios.refund_split_cash_and_mpesa_sale_with_discount;
   var source = sourceBefore(s, 3);
