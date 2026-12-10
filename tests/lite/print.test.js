@@ -1,7 +1,8 @@
 /*
- * The Lite receipt: what the sheet holds (the same layout as the apps' receipt - shop, "Powered by NEXAPOS", receipt number,
- * date, cashier, items, Subtotal / Discount / TOTAL, how it was paid, sale type and status, thank-you and support lines, the
- * shop's footer, the barcode) and where the shop's details come from. The page only draws this data, on screen and on paper.
+ * The Lite receipt: what the sheet holds (the apps' compact receipt, app 2.1.6 - shop and its details, receipt number, date
+ * and cashier on one line, items, Subtotal / Discount only with a discount, TOTAL, how it was paid with the M-Pesa code, sale
+ * type only for wholesale, where to pay the shop, thank-you and WhatsApp lines, the shop's footer, the barcode, "Powered by
+ * NEXAPOS" last) and where the shop's details come from. The page only draws this data, on screen and on paper.
  *
  * Run: node tests/lite/print.test.js
  */
@@ -87,34 +88,28 @@ test('a cash sale has everything the native receipt has, in its order', function
     var sheet = t.core.receiptSheet(receipt, false);
     assert.strictEqual(sheet.shopName, 'Mama Mboga');
     assert.strictEqual(sheet.poweredBy, 'Powered by NEXAPOS');
-    assert.strictEqual(sheet.address, 'Tom Mboya St, Nairobi');
-    assert.strictEqual(sheet.phone, '0700 111 222');
+    assert.deepStrictEqual(sheet.headerLines, ['Tom Mboya St, Nairobi', 'Tel: 0700 111 222']);
+    assert.strictEqual(sheet.payTo, '');
     assert.strictEqual(sheet.widthMm, 80);
     assert.strictEqual(sheet.reprint, false);
     var d = new Date(NOW);
     var time = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-    assert.deepStrictEqual(rows(sheet.meta), ['Receipt #=' + receipt.saleNumber, 'Date=7 Mar 2026 ' + time, 'Cashier=Wanjiru']);
+    assert.deepStrictEqual(rows(sheet.meta), ['Receipt #=' + receipt.saleNumber, '=7 Mar 2026 ' + time + ' | Wanjiru'], 'date and cashier on one line');
     assert.deepStrictEqual(sheet.lines, [{ name: 'Soda', quantity: 2, unit: 'KES 60.00', total: 'KES 120.00' }]);
-    assert.deepStrictEqual(sheet.totals, [
-      { label: 'Subtotal', value: 'KES 120.00' },
-      { label: 'Discount', value: 'KES 0.00' },
-      { label: 'TOTAL', value: 'KES 120.00', grand: true }
-    ]);
+    assert.deepStrictEqual(sheet.totals, [{ label: 'TOTAL', value: 'KES 120.00', grand: true }], 'no discount: no Subtotal or Discount');
     assert.deepStrictEqual(sheet.payment, [
-      { label: 'Payment', value: 'Cash', text: true },
+      { label: 'Paid', value: 'Cash', text: true },
       { label: 'Cash received', value: 'KES 200.00' },
-      { label: 'Change due', value: 'KES 80.00' },
-      { label: 'Sale type', value: 'Retail', text: true },
-      { label: 'Status', value: 'PAID', text: true }
-    ]);
+      { label: 'Change due', value: 'KES 80.00' }
+    ], 'no "Sale type: Retail", no "Status: PAID"');
     assert.strictEqual(sheet.thanks, 'Thank you for shopping with us!');
-    assert.strictEqual(sheet.support, 'Support / Installation: 0768415017');
+    assert.strictEqual(sheet.support, 'For installation send WhatsApp: 0768415017');
     assert.strictEqual(sheet.footer, 'Come again!');
     done();
   });
 });
 
-test('Subtotal and Discount are always shown, like the apps; a discount is shown as a plain amount', function (done) {
+test('Subtotal and Discount are shown when there is a discount, like the apps; a discount is shown as a plain amount', function (done) {
   till(BUSINESS, function (t) {
     var sheet = t.core.receiptSheet(sell(t, { discountCents: 1000 }), false);
     assert.deepStrictEqual(sheet.totals, [
@@ -129,23 +124,23 @@ test('Subtotal and Discount are always shown, like the apps; a discount is shown
 test('cash that does not cover the sale says "Still owed"; exact cash is change 0; no cash typed shows no cash lines', function (done) {
   till(BUSINESS, function (t) {
     assert.deepStrictEqual(rows(t.core.receiptSheet(sell(t, { cashReceivedCents: 10000 }), false).payment),
-      ['Payment=Cash', 'Cash received=KES 100.00', 'Still owed=KES 20.00', 'Sale type=Retail', 'Status=PAID']);
+      ['Paid=Cash', 'Cash received=KES 100.00', 'Still owed=KES 20.00']);
     assert.deepStrictEqual(rows(t.core.receiptSheet(sell(t, { cashReceivedCents: 12000 }), false).payment),
-      ['Payment=Cash', 'Cash received=KES 120.00', 'Change due=KES 0.00', 'Sale type=Retail', 'Status=PAID']);
-    assert.deepStrictEqual(rows(t.core.receiptSheet(sell(t, {}), false).payment), ['Payment=Cash', 'Sale type=Retail', 'Status=PAID']);
+      ['Paid=Cash', 'Cash received=KES 120.00', 'Change due=KES 0.00']);
+    assert.deepStrictEqual(rows(t.core.receiptSheet(sell(t, {}), false).payment), ['Paid=Cash']);
     done();
   });
 });
 
-test('M-Pesa is called M-Pesa (the customer never sees "Paystack"), and a manual one is labelled and shows its reference', function (done) {
+test('M-Pesa is called M-Pesa (never "Paystack" or "(Manual)"), with the customer\'s M-Pesa code on the same line', function (done) {
   till(BUSINESS, function (t) {
     var manual = t.core.receiptSheet(sell(t, { paymentMethod: 'mpesa_manual', referenceNote: 'QWE123XYZ' }), false);
-    assert.deepStrictEqual(rows(manual.payment), ['Payment=M-Pesa (Manual)', 'Reference=QWE123XYZ', 'Sale type=Retail', 'Status=PAID']);
-    assert.deepStrictEqual(rows(t.core.receiptSheet(sell(t, { paymentMethod: 'mpesa_manual' }), false).payment), ['Payment=M-Pesa (Manual)', 'Sale type=Retail', 'Status=PAID']);
+    assert.deepStrictEqual(rows(manual.payment), ['Paid=M-Pesa | QWE123XYZ']);
+    assert.deepStrictEqual(rows(t.core.receiptSheet(sell(t, { paymentMethod: 'mpesa_manual' }), false).payment), ['Paid=M-Pesa']);
     var online = t.core.receiptSheet({ saleId: 'x', saleNumber: 'S-1', createdAt: NOW, customerName: 'Walk-in customer', saleType: 'retail', paymentMethod: 'paystack',
       lines: [{ name: 'Soda', quantity: 1, unitPriceCents: 6000, lineTotalCents: 6000 }], subtotalCents: 6000, discountCents: 0, totalCents: 6000,
       cashReceivedCents: null, changeDueCents: null, referenceNote: 'S-1' }, false);
-    assert.deepStrictEqual(rows(online.payment), ['Payment=M-Pesa', 'Sale type=Retail', 'Status=PAID'], 'the sale number is not repeated as a reference');
+    assert.deepStrictEqual(rows(online.payment), ['Paid=M-Pesa'], 'the sale number is not repeated as a reference');
     done();
   });
 });
@@ -162,9 +157,9 @@ test('the date is "d MMM yyyy HH:mm" like the apps, with the day not padded', fu
   till(BUSINESS, function (t) {
     var receipt = sell(t, {});
     receipt.createdAt = new Date(2026, 10, 3, 9, 4).getTime();
-    assert.strictEqual(rows(t.core.receiptSheet(receipt, false).meta)[1], 'Date=3 Nov 2026 09:04');
+    assert.strictEqual(rows(t.core.receiptSheet(receipt, false).meta)[1], '=3 Nov 2026 09:04 | Wanjiru');
     receipt.createdAt = new Date(2026, 11, 25, 18, 30).getTime();
-    assert.strictEqual(rows(t.core.receiptSheet(receipt, false).meta)[1], 'Date=25 Dec 2026 18:30');
+    assert.strictEqual(rows(t.core.receiptSheet(receipt, false).meta)[1], '=25 Dec 2026 18:30 | Wanjiru');
     done();
   });
 });
@@ -207,7 +202,7 @@ test('the cashier who rang the sale up is kept on the saved receipt, and an old 
     assert.strictEqual(t.core.history()[0].receipt.cashierName, 'Wanjiru');
     delete receipt.cashierName;
     var sheet = t.core.receiptSheet(receipt, false);
-    assert.ok(!rows(sheet.meta).some(function (r) { return /^Cashier=/.test(r); }));
+    assert.ok(!rows(sheet.meta).some(function (r) { return / \| /.test(r); }), 'just the date');
     assert.strictEqual(sheet.lines.length, 1);
     done();
   });
@@ -215,11 +210,11 @@ test('the cashier who rang the sale up is kept on the saved receipt, and an old 
 
 test('shop details: missing ones are blank, a currency other than KES is carried, and a silly paper width falls back to 58 mm', function (done) {
   till({ businessName: 'Plain Shop', currency: 'usd' }, function (t) {
-    assert.deepStrictEqual(t.core.shopInfo(), { name: 'Plain Shop', address: '', phone: '', footer: '', currency: 'USD', paperWidthMm: 58 });
+    assert.deepStrictEqual(t.core.shopInfo(), { name: 'Plain Shop', address: '', poBox: '', phone: '', email: '', headerLines: [], payTo: '', footer: '', currency: 'USD', paperWidthMm: 58 });
     var sheet = t.core.receiptSheet(sell(t, {}), false);
-    assert.strictEqual(sheet.address, '');
+    assert.deepStrictEqual(sheet.headerLines, []);
     assert.strictEqual(sheet.footer, '');
-    assert.strictEqual(sheet.totals[2].value, 'USD 120.00');
+    assert.strictEqual(sheet.totals[0].value, 'USD 120.00');
     till({ businessName: 'X', paperWidthMm: 10 }, function (t2) {
       assert.strictEqual(t2.core.shopInfo().name, 'X');
       assert.strictEqual(t2.core.shopInfo().paperWidthMm, 58, 'too narrow');
@@ -229,6 +224,34 @@ test('shop details: missing ones are blank, a currency other than KES is carried
           assert.strictEqual(t4.core.shopInfo().paperWidthMm, 58);
           till({ businessName: 'X', paperWidthMm: 80 }, function (t5) {
             assert.strictEqual(t5.core.shopInfo().paperWidthMm, 80);
+            done();
+          });
+        });
+      });
+    });
+  });
+});
+
+test('the shop\'s details as the apps print them (app 2.1.5): P.O. Box, Tel, Email; where to pay', function (done) {
+  var details = { businessName: 'Pent Cyber', address: ' Kisii Town ', poBox: '40200 Kisii', phone: '0768415017', email: 'shop@example.com',
+    receiptPaymentType: 'buy_goods', receiptPaymentNumber: '9230903', currency: 'KES', paperWidthMm: 58 };
+  till(details, function (t) {
+    var sheet = t.core.receiptSheet(sell(t, {}), false);
+    assert.deepStrictEqual(sheet.headerLines, ['Kisii Town', 'P.O. Box 40200 Kisii', 'Tel: 0768415017', 'Email: shop@example.com']);
+    assert.strictEqual(sheet.payTo, 'Buy Goods Till: 9230903');
+    var paybill = { businessName: 'X', poBox: 'P.O. Box 1-00100', phone: 'Tel 0700', receiptPaymentType: 'paybill', receiptPaymentNumber: '123456',
+      receiptPaymentAccount: '0011', currency: 'KES' };
+    till(paybill, function (t2) {
+      var info = t2.core.shopInfo();
+      assert.deepStrictEqual(info.headerLines, ['P.O. Box 1-00100', 'Tel 0700'], 'already written out: shown as typed');
+      assert.strictEqual(info.payTo, 'Paybill: 123456  Acc: 0011');
+      till({ businessName: 'X', receiptPaymentType: 'paybill', receiptPaymentNumber: '123456', receiptPaymentAccount: null, currency: 'KES' }, function (t3) {
+        assert.strictEqual(t3.core.shopInfo().payTo, 'Paybill: 123456');
+        till({ businessName: 'X', receiptPaymentType: 'pochi', receiptPaymentNumber: '0712000000', poBox: '  ', email: '', currency: 'KES' }, function (t4) {
+          assert.strictEqual(t4.core.shopInfo().payTo, 'Pochi la Biashara: 0712000000');
+          assert.deepStrictEqual(t4.core.shopInfo().headerLines, [], 'blank details are left out');
+          till({ businessName: 'X', receiptPaymentType: 'other', receiptPaymentNumber: '1', currency: 'KES' }, function (t5) {
+            assert.strictEqual(t5.core.shopInfo().payTo, '', 'an unknown kind prints nothing');
             done();
           });
         });

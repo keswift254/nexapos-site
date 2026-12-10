@@ -2308,30 +2308,72 @@
     }
 
     // ---- printing a receipt -------------------------------------------------------------------------------------
-    /** The shop's details for the top and bottom of a receipt (from the shop data the iPad already has). */
+    /** A business detail as trimmed text, '' when there is none. */
+    function detailText(value) {
+      return typeof value === 'string' ? value.replace(/^\s+|\s+$/g, '') : '';
+    }
+
+    /**
+     * The shop's details for the top and bottom of a receipt (from the shop data the iPad already has), as the apps print
+     * them (app 2.1.5): under the name the address, "P.O. Box ...", "Tel: ..." and "Email: ..."; above the thank-you, where
+     * a customer can pay ("Paybill: 123456  Acc: 0011", "Buy Goods Till: ...", "Pochi la Biashara: ...").
+     */
     function shopInfo() {
       var business = state.catalog && state.catalog.business ? state.catalog.business : {};
       var width = Number(business.paperWidthMm);
+      var address = detailText(business.address);
+      var poBox = detailText(business.poBox);
+      var phone = detailText(business.phone);
+      var email = detailText(business.email);
+      var headerLines = [];
+      if (address) { headerLines.push(address); }
+      if (poBox) { headerLines.push(/^(p\.?\s*o\.?\s*)?box\b/i.test(poBox) ? poBox : 'P.O. Box ' + poBox); }
+      if (phone) { headerLines.push(/^tel\b/i.test(phone) ? phone : 'Tel: ' + phone); }
+      if (email) { headerLines.push('Email: ' + email); }
+      var number = detailText(business.receiptPaymentNumber);
+      var account = detailText(business.receiptPaymentAccount);
+      var payTo = '';
+      if (number) {
+        if (business.receiptPaymentType === 'paybill') { payTo = 'Paybill: ' + number + (account ? '  Acc: ' + account : ''); }
+        if (business.receiptPaymentType === 'buy_goods') { payTo = 'Buy Goods Till: ' + number; }
+        if (business.receiptPaymentType === 'pochi') { payTo = 'Pochi la Biashara: ' + number; }
+      }
       return {
         name: business.businessName ? String(business.businessName) : 'Shop',
-        address: business.address ? String(business.address) : '',
-        phone: business.phone ? String(business.phone) : '',
+        address: address,
+        poBox: poBox,
+        phone: phone,
+        email: email,
+        headerLines: headerLines,
+        payTo: payTo,
         footer: business.receiptFooter ? String(business.receiptFooter) : '',
         currency: currencyCode(),
         paperWidthMm: width >= 40 && width <= 120 ? width : 58
       };
     }
 
+    /** "9 Dec 2026 14:44" */
+    function receiptDate(createdAt) {
+      var d = new Date(createdAt);
+      return d.getDate() + ' ' + MONTH_NAMES[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear() + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+    }
+
+    /** The lines every receipt ends with (app 2.1.6). */
+    var RECEIPT_THANKS = 'Thank you for shopping with us!';
+    var RECEIPT_SUPPORT = 'For installation send WhatsApp: 0768415017';
+
     function two(n) {
       return (n < 10 ? '0' : '') + n;
     }
 
     /**
-     * The receipt, as plain data the page only has to draw - the same layout as the apps' receipt: shop name, "Powered by
-     * NEXAPOS", address, phone; receipt number, date, cashier; the items; Subtotal, Discount and TOTAL; how it was paid;
-     * sale type and status; the thank-you and support lines, the shop's own footer and the barcode. Amounts carry the
-     * currency ("KES 150.00"). A reprint says so. rows with text:true are written "Label: value", the others have the
-     * value at the right edge.
+     * The receipt, as plain data the page only has to draw - the same compact layout as the apps' receipt (app 2.1.6): the
+     * shop's name and details (address, P.O. Box, Tel, Email); the receipt number, then the date and cashier on one line;
+     * the items; Subtotal and Discount only when there is a discount, then TOTAL; how it was paid with the M-Pesa code on
+     * one line; the sale type only for wholesale; where to pay the shop; the thank-you and WhatsApp lines, the shop's own
+     * footer, the barcode, and "Powered by NEXAPOS" last. Amounts carry the currency ("KES 150.00"). A reprint says so.
+     * Rows with text:true are written "Label: value" (just the value when there is no label); the others have the value
+     * at the right edge.
      */
     function receiptSheet(receipt, reprint) {
       var shop = shopInfo();
@@ -2341,14 +2383,10 @@
       if (receipt.isRefund) {
         return refundSheet(receipt, reprint, shop, money);
       }
-      var d = new Date(receipt.createdAt);
       var meta = [
         { label: 'Receipt #', value: receipt.saleNumber },
-        { label: 'Date', value: d.getDate() + ' ' + MONTH_NAMES[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear() + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) }
+        { label: '', value: receiptDate(receipt.createdAt) + (receipt.cashierName ? ' | ' + receipt.cashierName : '') }
       ];
-      if (receipt.cashierName) {
-        meta.push({ label: 'Cashier', value: receipt.cashierName });
-      }
       if (receipt.customerName && receipt.customerName !== 'Walk-in customer') {
         meta.push({ label: 'Customer', value: receipt.customerName });
       }
@@ -2357,31 +2395,31 @@
         var line = receipt.lines[i];
         lines.push({ name: line.name, quantity: line.quantity, unit: money(line.unitPriceCents), total: money(line.lineTotalCents) });
       }
-      var totals = [
-        { label: 'Subtotal', value: money(receipt.subtotalCents) },
-        { label: 'Discount', value: money(receipt.discountCents) },
-        { label: 'TOTAL', value: money(receipt.totalCents), grand: true }
-      ];
-      var method = receipt.paymentMethod;
-      var payment = [{ label: 'Payment', value: method === 'cash' ? 'Cash' : (method === 'mpesa_manual' ? 'M-Pesa (Manual)' : 'M-Pesa'), text: true }];
-      if (method === 'mpesa_manual' && receipt.referenceNote) {
-        payment.push({ label: 'Reference', value: receipt.referenceNote, text: true });
+      var totals = [];
+      if (receipt.discountCents) {
+        totals.push({ label: 'Subtotal', value: money(receipt.subtotalCents) });
+        totals.push({ label: 'Discount', value: money(receipt.discountCents) });
       }
+      totals.push({ label: 'TOTAL', value: money(receipt.totalCents), grand: true });
+      var method = receipt.paymentMethod;
+      var reference = method === 'mpesa_manual' && receipt.referenceNote ? ' | ' + receipt.referenceNote : '';
+      var payment = [{ label: 'Paid', value: (method === 'cash' ? 'Cash' : 'M-Pesa') + reference, text: true }];
       if (method === 'cash' && receipt.cashReceivedCents !== null && receipt.cashReceivedCents !== undefined) {
         payment.push({ label: 'Cash received', value: money(receipt.cashReceivedCents) });
         payment.push({ label: receipt.changeDueCents < 0 ? 'Still owed' : 'Change due', value: money(Math.abs(receipt.changeDueCents)) });
       }
-      payment.push({ label: 'Sale type', value: receipt.saleType === 'wholesale' ? 'Wholesale' : 'Retail', text: true });
-      payment.push({ label: 'Status', value: 'PAID', text: true });
+      if (receipt.saleType === 'wholesale') {
+        payment.push({ label: 'Sale type', value: 'Wholesale', text: true });
+      }
       return {
         widthMm: shop.paperWidthMm,
         shopName: shop.name,
+        headerLines: shop.headerLines,
+        payTo: shop.payTo,
         poweredBy: 'Powered by NEXAPOS',
-        address: shop.address,
-        phone: shop.phone,
         footer: shop.footer,
-        thanks: 'Thank you for shopping with us!',
-        support: 'Support / Installation: 0768415017',
+        thanks: RECEIPT_THANKS,
+        support: RECEIPT_SUPPORT,
         barcodeValue: options.barcode ? options.barcode.receiptBarcodeValue(receipt.saleNumber) : '',
         reprint: !!reprint,
         meta: meta,
@@ -2396,14 +2434,10 @@
      * money given back (and, for a sale paid partly in cash, how much of it was cash), and how it was paid back.
      */
     function refundSheet(receipt, reprint, shop, money) {
-      var d = new Date(receipt.createdAt);
       var meta = [
         { label: 'Receipt #', value: receipt.saleNumber },
-        { label: 'Date', value: d.getDate() + ' ' + MONTH_NAMES[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear() + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) }
+        { label: '', value: receiptDate(receipt.createdAt) + (receipt.cashierName ? ' | Refunded by ' + receipt.cashierName : '') }
       ];
-      if (receipt.cashierName) {
-        meta.push({ label: 'Refunded by', value: receipt.cashierName });
-      }
       if (receipt.customerName && receipt.customerName !== 'Walk-in customer') {
         meta.push({ label: 'Customer', value: receipt.customerName });
       }
@@ -2419,31 +2453,32 @@
         lines.push({ name: line.name, quantity: line.quantity, unit: money(line.unitPriceCents), total: money(line.lineTotalCents) });
       }
       var method = receipt.paymentMethod;
-      var payment = [{ label: 'Paid back via', value: method === 'cash' ? 'Cash' : (method === 'mpesa_manual' ? 'M-Pesa (Manual)' : 'M-Pesa'), text: true }];
+      var payment = [{ label: 'Paid back', value: method === 'cash' ? 'Cash' : 'M-Pesa', text: true }];
       if (method === 'paystack' && receipt.cashBackCents !== null && receipt.cashBackCents !== undefined) {
         payment.push({ label: 'Cash back', value: money(receipt.cashBackCents) });
         payment.push({ label: 'M-Pesa back', value: money(receipt.totalCents - receipt.cashBackCents) });
       }
-      payment.push({ label: 'Status', value: 'REFUNDED', text: true });
+      var totals = [];
+      if (receipt.discountCents) {
+        totals.push({ label: 'Subtotal', value: money(receipt.subtotalCents) });
+        totals.push({ label: 'Discount', value: money(receipt.discountCents) });
+      }
+      totals.push({ label: 'TOTAL REFUNDED', value: money(receipt.totalCents), grand: true });
       return {
         title: 'REFUND',
         widthMm: shop.paperWidthMm,
         shopName: shop.name,
+        headerLines: shop.headerLines,
+        payTo: shop.payTo,
         poweredBy: 'Powered by NEXAPOS',
-        address: shop.address,
-        phone: shop.phone,
         footer: shop.footer,
-        thanks: 'Thank you for shopping with us!',
-        support: 'Support / Installation: 0768415017',
+        thanks: RECEIPT_THANKS,
+        support: RECEIPT_SUPPORT,
         barcodeValue: options.barcode ? options.barcode.receiptBarcodeValue(receipt.saleNumber) : '',
         reprint: !!reprint,
         meta: meta,
         lines: lines,
-        totals: [
-          { label: 'Subtotal', value: money(receipt.subtotalCents) },
-          { label: 'Discount', value: money(receipt.discountCents) },
-          { label: 'TOTAL REFUNDED', value: money(receipt.totalCents), grand: true }
-        ],
+        totals: totals,
         payment: payment
       };
     }

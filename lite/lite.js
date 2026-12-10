@@ -1071,29 +1071,33 @@
       box.appendChild(row);
     }
     var i;
+    function labelled(row) { return row.label ? row.label + ': ' + row.value : row.value; }
+    // the apps' compact receipt (app 2.1.6): details under the name, no dashed line before the total, "Powered by" last
     if (sheet.reprint) { line('pp-reprint', 'REPRINT'); }
     line('pp-center pp-shop', sheet.shopName);
-    line('pp-center', sheet.poweredBy);
-    if (sheet.address) { line('pp-center', sheet.address); }
-    if (sheet.phone) { line('pp-center', sheet.phone); }
     if (sheet.title) { line('pp-title', sheet.title); }
+    for (i = 0; i < sheet.headerLines.length; i++) { line('pp-center', sheet.headerLines[i]); }
     rule(false);
-    for (i = 0; i < sheet.meta.length; i++) { line('', sheet.meta[i].label + ': ' + sheet.meta[i].value); }
+    for (i = 0; i < sheet.meta.length; i++) { line('', labelled(sheet.meta[i])); }
     rule(false);
     for (i = 0; i < sheet.lines.length; i++) {
       pair('', sheet.lines[i].name + '      ' + sheet.lines[i].quantity + ' x ' + sheet.lines[i].unit, sheet.lines[i].total);
     }
-    rule(true);
     for (i = 0; i < sheet.totals.length; i++) { pair(sheet.totals[i].grand ? 'pp-total' : '', sheet.totals[i].label, sheet.totals[i].value); }
     rule(false);
     for (i = 0; i < sheet.payment.length; i++) {
-      if (sheet.payment[i].text) { line('', sheet.payment[i].label + ': ' + sheet.payment[i].value); } else { pair('', sheet.payment[i].label, sheet.payment[i].value); }
+      if (sheet.payment[i].text) { line('', labelled(sheet.payment[i])); } else { pair('', sheet.payment[i].label, sheet.payment[i].value); }
+    }
+    if (sheet.payTo) {
+      rule(false);
+      line('pp-center pp-bold', sheet.payTo);
     }
     rule(false);
     line('pp-center', sheet.thanks);
     line('pp-center', sheet.support);
     if (sheet.footer) { line('pp-center pp-italic', sheet.footer); }
     if (sheet.barcodeValue && window.NexaLiteBarcode) { box.appendChild(barcodeSvg(sheet.barcodeValue)); line('pp-center pp-digits', sheet.barcodeValue); }
+    line('pp-center pp-small', sheet.poweredBy);
   }
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1109,9 +1113,10 @@
   function barcodeSvg(digits) {
     var made = window.NexaLiteBarcode.barcodeBars(digits);
     var quiet = 10;
-    var root = svgNode('svg', { 'class': 'pp-barcode', viewBox: '0 0 ' + (made.modules + quiet * 2) + ' 60', width: String((made.modules + quiet * 2) * 2), height: '120', role: 'img', 'aria-label': 'Receipt barcode ' + digits });
+    // bars about a third shorter than before (as the apps since 2.1.6): still scans, and the receipt is shorter
+    var root = svgNode('svg', { 'class': 'pp-barcode', viewBox: '0 0 ' + (made.modules + quiet * 2) + ' 38', width: String((made.modules + quiet * 2) * 2), height: '76', role: 'img', 'aria-label': 'Receipt barcode ' + digits });
     for (var i = 0; i < made.bars.length; i++) {
-      root.appendChild(svgNode('rect', { x: String(made.bars[i].x + quiet), y: '0', width: String(made.bars[i].w), height: '60', fill: '#000' }));
+      root.appendChild(svgNode('rect', { x: String(made.bars[i].x + quiet), y: '0', width: String(made.bars[i].w), height: '38', fill: '#000' }));
     }
     return root;
   }
@@ -3891,7 +3896,10 @@
       card.appendChild(table);
       row('Business name', info.name);
       row('Address', info.address || '-');
+      row('P.O. Box', info.poBox || '-');
       row('Phone', info.phone || '-');
+      row('Email', info.email || '-');
+      row('Customers pay to', info.payTo || '-');
       row('Receipt footer', info.footer || '-');
       row('Currency', info.currency);
       row('Paper width', info.paperWidthMm + ' mm');

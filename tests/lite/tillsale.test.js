@@ -161,12 +161,11 @@ test('the saved sale is the apps\' "M-Pesa (Manual)" sale: paid, one paid paymen
   });
 });
 
-test('the receipt says M-Pesa (Manual) with the code, as the apps print it', function (done) {
+test('the receipt says M-Pesa with the code on the same line, as the apps print it (2.1.6)', function (done) {
   till(usedOn(), function (t) {
     t.core.sellTill(request(), function (result) {
-      var sheet = JSON.stringify(t.core.receiptSheet(result.receipt, false));
-      assert.ok(sheet.indexOf('M-Pesa (Manual)') >= 0, sheet);
-      assert.ok(sheet.indexOf('SJK2TILL9X') >= 0);
+      var sheet = t.core.receiptSheet(result.receipt, false);
+      assert.deepStrictEqual(sheet.payment.map(function (r) { return r.label + '=' + r.value; }), ['Paid=M-Pesa | SJK2TILL9X'], JSON.stringify(sheet));
       done();
     });
   });
