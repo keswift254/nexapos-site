@@ -440,6 +440,20 @@
         <p class="toggle-link"><a href="#" id="showFormLink">New here? Register instead</a></p>
       </div>
 
+      <!-- The email check (2026-12-13): a 4-digit code proves the email is theirs before the downloads show. -->
+      <div id="codeView" style="display: none;">
+        <h2>Check your <span class="gold">email</span></h2>
+        <p class="sub" id="codeSub">We sent a 4-digit code to your email.</p>
+        <form id="codeForm">
+          <label for="codeInput">4-digit code</label>
+          <input id="codeInput" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}"
+                 title="The 4 digits from the email" required>
+          <button class="submit" type="submit" id="codeBtn">Confirm</button>
+        </form>
+        <div class="msg err" id="codeMsg"></div>
+        <p class="toggle-link"><a href="#" id="resendLink">Send a new code</a> &middot; <a href="#" id="codeBackLink">Change email</a></p>
+      </div>
+
       <div class="downloads" id="downloadsView">
         <div class="ok-banner">You're registered - grab the download below.</div>
         <div class="download-row">
@@ -635,87 +649,171 @@ document.querySelectorAll('a[href="#get-started"]').forEach((link) => {
   });
 });
 
+// The email check (owner, 2026-12-13): before the downloads show, the visitor types a 4-digit
+// code emailed to them - for a new registration and for "Already registered?" alike. This
+// browser keeps a random id; once it has confirmed an email, the same email works here
+// without a new code for a day. The server checks everything again (license server
+// site_email_code / register_lead / check_lead), so skipping this page does not skip the check.
+const BROWSER_ID = (() => {
+  const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    let id = localStorage.getItem('nexapos_browser_id');
+    if (!id || !/^[A-Za-z0-9_-]{16,58}$/.test(id)) {
+      id = fresh();
+      localStorage.setItem('nexapos_browser_id', id);
+    }
+    return id;
+  } catch (err) {
+    return fresh(); // private browsing without storage: a code is simply asked each visit
+  }
+})();
+
+const views = ['formView', 'lookupView', 'codeView'];
+function showView(id) {
+  views.forEach((v) => { document.getElementById(v).style.display = v === id ? 'block' : 'none'; });
+}
+function showDownloads() {
+  views.forEach((v) => { document.getElementById(v).style.display = 'none'; });
+  document.getElementById('downloadsView').className = 'downloads show';
+}
+function showError(msgId, text) {
+  const msg = document.getElementById(msgId);
+  msg.textContent = text;
+  msg.className = 'msg err show';
+}
+function busy(btnId, isBusy, label) {
+  const btn = document.getElementById(btnId);
+  btn.disabled = isBusy;
+  btn.textContent = label;
+}
+async function callServer(action, body) {
+  const res = await fetch(LICENSE_SERVER + '?action=' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (err) { /* not JSON: handled as a failure below */ }
+  return { status: res.status, data };
+}
+
+// What the code is for: a registration (with the form's details) or a lookup.
+let pending = null;
+
+/** Ask for a code. Returns 'confirmed' (no code needed), 'sent', 'old-server', or an error message. */
+async function requestCode(purpose, email) {
+  const { status, data } = await callServer('site_email_code', { browser_id: BROWSER_ID, email, purpose });
+  if (status === 404 && data.message === 'Unknown action.') return 'old-server';
+  if (!data.success) return data.message || 'Something went wrong - try again.';
+  return data.confirmed ? 'confirmed' : 'sent';
+}
+
+/** Register or look up, with the code typed (or none when this browser already confirmed the email). */
+async function finish(code, msgId) {
+  const action = pending.kind === 'register' ? 'register_lead' : 'check_lead';
+  const { data } = await callServer(action, Object.assign({}, pending.body, { browser_id: BROWSER_ID, code }));
+  if (data.success) {
+    showDownloads();
+    return;
+  }
+  if (data.email_code_required && code === '') {
+    // This browser's confirmation ran out in the meantime: ask for a code after all.
+    await startCodeStep(msgId);
+    return;
+  }
+  showError(msgId, data.message || 'Something went wrong - try again.');
+}
+
+/** Send a code for the pending registration/lookup and show the code step - or go straight on. */
+async function startCodeStep(msgId) {
+  const result = await requestCode(pending.kind, pending.body.email);
+  if (result === 'old-server' || result === 'confirmed') {
+    await finish('', msgId);
+    return;
+  }
+  if (result !== 'sent') {
+    showError(msgId, result);
+    return;
+  }
+  document.getElementById('codeSub').textContent =
+    'We sent a 4-digit code to ' + pending.body.email + '. Type it here to get the download. Check your spam folder too.';
+  document.getElementById('codeInput').value = '';
+  document.getElementById('codeMsg').className = 'msg err';
+  showView('codeView');
+  document.getElementById('codeInput').focus();
+}
+
 document.getElementById('regForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const btn = document.getElementById('submitBtn');
-  const msg = document.getElementById('formMsg');
-  msg.className = 'msg err';
-  btn.disabled = true;
-  btn.textContent = 'Please wait...';
-
+  document.getElementById('formMsg').className = 'msg err';
+  busy('submitBtn', true, 'Please wait...');
+  pending = {
+    kind: 'register',
+    backView: 'formView',
+    body: {
+      name: document.getElementById('name').value.trim(),
+      email: document.getElementById('email').value.trim(),
+      business_name: document.getElementById('business').value.trim(),
+      phone: document.getElementById('phone').value.trim(),
+    },
+  };
   try {
-    const res = await fetch(LICENSE_SERVER + '?action=register_lead', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: document.getElementById('name').value.trim(),
-        email: document.getElementById('email').value.trim(),
-        business_name: document.getElementById('business').value.trim(),
-        phone: document.getElementById('phone').value.trim(),
-      }),
-    });
-    const data = await res.json();
-    if (!data.success) {
-      msg.textContent = data.message || 'Something went wrong - try again.';
-      msg.className = 'msg err show';
-      btn.disabled = false;
-      btn.textContent = 'Continue to download';
-      return;
-    }
-    document.getElementById('formView').style.display = 'none';
-    document.getElementById('downloadsView').className = 'downloads show';
+    await startCodeStep('formMsg');
   } catch (err) {
-    msg.textContent = 'Could not reach the server - check your connection and try again.';
-    msg.className = 'msg err show';
-    btn.disabled = false;
-    btn.textContent = 'Continue to download';
+    showError('formMsg', 'Could not reach the server - check your connection and try again.');
   }
+  busy('submitBtn', false, 'Continue to download');
 });
 
 document.getElementById('showLookupLink').addEventListener('click', (e) => {
   e.preventDefault();
-  document.getElementById('formView').style.display = 'none';
-  document.getElementById('lookupView').style.display = 'block';
+  showView('lookupView');
 });
 
 document.getElementById('showFormLink').addEventListener('click', (e) => {
   e.preventDefault();
-  document.getElementById('lookupView').style.display = 'none';
-  document.getElementById('formView').style.display = 'block';
+  showView('formView');
 });
 
 document.getElementById('lookupForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const btn = document.getElementById('lookupBtn');
-  const msg = document.getElementById('lookupMsg');
-  msg.className = 'msg err';
-  btn.disabled = true;
-  btn.textContent = 'Checking...';
-
+  document.getElementById('lookupMsg').className = 'msg err';
+  busy('lookupBtn', true, 'Checking...');
+  pending = { kind: 'lookup', backView: 'lookupView', body: { email: document.getElementById('lookupEmail').value.trim() } };
   try {
-    const res = await fetch(LICENSE_SERVER + '?action=check_lead', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: document.getElementById('lookupEmail').value.trim(),
-      }),
-    });
-    const data = await res.json();
-    if (!data.success) {
-      msg.textContent = data.message || 'Something went wrong - try again.';
-      msg.className = 'msg err show';
-      btn.disabled = false;
-      btn.textContent = 'Get download';
-      return;
-    }
-    document.getElementById('lookupView').style.display = 'none';
-    document.getElementById('downloadsView').className = 'downloads show';
+    await startCodeStep('lookupMsg');
   } catch (err) {
-    msg.textContent = 'Could not reach the server - check your connection and try again.';
-    msg.className = 'msg err show';
-    btn.disabled = false;
-    btn.textContent = 'Get download';
+    showError('lookupMsg', 'Could not reach the server - check your connection and try again.');
   }
+  busy('lookupBtn', false, 'Get download');
+});
+
+document.getElementById('codeForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!pending) return;
+  document.getElementById('codeMsg').className = 'msg err';
+  busy('codeBtn', true, 'Checking...');
+  try {
+    await finish(document.getElementById('codeInput').value.replace(/\D/g, ''), 'codeMsg');
+  } catch (err) {
+    showError('codeMsg', 'Could not reach the server - check your connection and try again.');
+  }
+  busy('codeBtn', false, 'Confirm');
+});
+
+document.getElementById('resendLink').addEventListener('click', async (e) => {
+  e.preventDefault();
+  if (!pending) return;
+  try {
+    await startCodeStep('codeMsg');
+  } catch (err) {
+    showError('codeMsg', 'Could not reach the server - check your connection and try again.');
+  }
+});
+
+document.getElementById('codeBackLink').addEventListener('click', (e) => {
+  e.preventDefault();
+  showView(pending ? pending.backView : 'formView');
 });
 </script>
 
