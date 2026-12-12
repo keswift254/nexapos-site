@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="lite-build" content="2026-12-10.2">
+  <meta name="lite-build" content="2026-12-13.1">
   <title>NexaPOS Lite</title>
   <style>
     /* The look of the apps (Material 3, indigo): the exact colours of the app's own theme. */
@@ -237,6 +237,30 @@
       #print-receipt .pp-shop { font-size: 18px; }
       #print-receipt .pp-total { font-size: 16px; }
     }
+    /* Glass sign-in (owner, 2026-12-13): the Connect and Log in screens on the black-and-gold background with a
+       frosted glass card and a gold button, like the website. Only these two screens - the till itself keeps its
+       plain, readable look. Old iPads without frosted glass get a solid dark card. */
+    #screen-setup, #screen-login { position: relative; z-index: 1; color: #f6f4ef; padding-bottom: 28px; }
+    #screen-setup:before, #screen-login:before { content: ""; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: -1; background: #050505 url("/glass-bg.svg") center / cover no-repeat; }
+    #compat, #update-bar { position: relative; z-index: 2; }
+    #screen-setup:not(.hidden) ~ p.muted, #screen-login:not(.hidden) ~ p.muted { position: relative; z-index: 2; color: #b4afa3; }
+    #screen-setup h1, #screen-login h1 { color: #f7c531; font-weight: 600; margin-top: 18px; }
+    #screen-setup .muted, #screen-login .muted { color: #b4afa3; }
+    #screen-setup .card, #screen-login .card { position: relative; background: rgba(20,19,16,.95); border: 1px solid rgba(255,255,255,.12); border-radius: 6px; padding: 26px 24px 24px; margin: 18px 0; box-shadow: 0 30px 60px -24px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.09);
+      -webkit-clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); }
+    @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+      #screen-setup .card, #screen-login .card { background: rgba(16,15,13,.55); -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); }
+    }
+    #screen-setup .card:before, #screen-login .card:before, #screen-setup .card:after, #screen-login .card:after { content: ""; position: absolute; width: 31px; height: 1px; background: #f7c531; opacity: .85; }
+    #screen-setup .card:before, #screen-login .card:before { top: 22px; left: 0; -webkit-transform-origin: 0 0; transform-origin: 0 0; -webkit-transform: rotate(-45deg); transform: rotate(-45deg); }
+    #screen-setup .card:after, #screen-login .card:after { right: 0; bottom: 22px; -webkit-transform-origin: 100% 100%; transform-origin: 100% 100%; -webkit-transform: rotate(-45deg); transform: rotate(-45deg); }
+    #screen-setup h2, #screen-login h2 { color: #fff; font-size: 24px; line-height: 30px; font-weight: 600; margin: 0 0 6px; }
+    #screen-setup label, #screen-login label { color: #b4afa3; }
+    #screen-setup input, #screen-login input { background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; color: #f6f4ef; }
+    #screen-setup input:focus, #screen-login input:focus { border-color: #f7c531; box-shadow: 0 0 0 3px rgba(247,197,49,.2); }
+    #join-button, #login-button { width: 100%; min-height: 50px; margin: 18px 0 0; border-radius: 10px; font-size: 16px; font-weight: 600; color: #141109; background: #f7c531; background: -webkit-linear-gradient(top, #ffd65a, #f2b818); background: linear-gradient(180deg, #ffd65a, #f2b818); box-shadow: 0 10px 26px -10px rgba(247,197,49,.75); }
+    #join-button:after, #login-button:after { content: "\00a0\00a0\2192"; }
+    #screen-setup button.secondary, #screen-login button.secondary { background: rgba(255,255,255,.07); color: #f6f4ef; border: 1px solid rgba(255,255,255,.16); margin: 8px 8px 0 0; }
   </style>
 </head>
 <body>

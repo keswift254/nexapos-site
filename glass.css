@@ -1,0 +1,173 @@
+/* NexaPOS glass design (owner, 2026-12-13): black-and-gold flowing background, frosted dark glass cards with cut
+   corners, a gold word in the headings and a gold main button. Loaded after each page's own styles, so it only has to
+   change colours, surfaces and the few shapes that differ. */
+
+:root {
+  color-scheme: dark;
+  --bg: #050505;
+  --bg-accent: none;
+  --card: rgba(18, 17, 15, 0.58);
+  --ink: #f6f4ef;
+  --ink-soft: #b4afa3;
+  --border: rgba(255, 255, 255, 0.11);
+  --accent: #f7c531;
+  --accent-dark: #ffd85c;
+  --accent-soft: rgba(247, 197, 49, 0.14);
+  --ok-bg: rgba(52, 199, 89, 0.14);
+  --ok-ink: #8ee6a5;
+  --err-bg: rgba(255, 99, 99, 0.14);
+  --err-ink: #ffb1b1;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 30px -14px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 1px 2px rgba(0, 0, 0, 0.45), 0 30px 60px -24px rgba(0, 0, 0, 0.85);
+  --glass: linear-gradient(150deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.015) 45%), rgba(16, 15, 13, 0.55);
+  --glass-strong: linear-gradient(150deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 45%), rgba(12, 11, 10, 0.72);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --cut: 22px;
+}
+
+html { background: #050505; }
+body { background: transparent; color: var(--ink); }
+/* The background as a fixed layer behind the page (iPhone/iPad Safari ignore a "fixed" background image) */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  background: #050505 url("/glass-bg.svg") center / cover no-repeat;
+}
+::selection { background: rgba(247, 197, 49, 0.35); }
+a { color: var(--accent); }
+
+/* Frosted glass surfaces */
+.glass, header.site, .feature, .panel-card, .stat-chip, .sync-chip, .download-row, .apple-help, .doc-card {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md), var(--glass-edge);
+}
+header.site { background: rgba(8, 8, 7, 0.55); box-shadow: none; border-width: 0 0 1px; }
+.brand .dot { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), 0 0 14px rgba(247, 197, 49, 0.7); }
+nav.site a:hover { color: var(--accent); }
+
+/* Cut corners - the top-left and bottom-right of a big card, with a thin gold line across each cut */
+.cut, .panel-card {
+  position: relative;
+  -webkit-clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  border-radius: 6px;
+}
+.cut::before, .cut::after, .panel-card::before, .panel-card::after {
+  content: ""; position: absolute; width: calc(var(--cut) * 1.42); height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(247, 197, 49, 0), rgba(247, 197, 49, 0.85), rgba(247, 197, 49, 0));
+}
+.cut::before, .panel-card::before { top: 0; left: 0; transform-origin: 0 0; transform: translate(0, var(--cut)) rotate(-45deg); }
+.cut::after, .panel-card::after { right: 0; bottom: 0; transform-origin: 100% 100%; transform: translate(0, calc(var(--cut) * -1)) rotate(-45deg); }
+
+/* Headings: white, with a gold word */
+.gold, .hero h1 span, h2 .gold { color: var(--accent); }
+.hero .badge { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(247, 197, 49, 0.25); }
+
+/* Buttons: the gold main button with a soft glow; the ghost button is glass */
+.btn.primary, button.submit {
+  background: linear-gradient(180deg, #ffd65a, #f2b818);
+  color: #141109;
+  box-shadow: 0 10px 26px -10px rgba(247, 197, 49, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.btn.primary:hover, button.submit:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffe07a, #f7c531);
+  box-shadow: 0 14px 32px -10px rgba(247, 197, 49, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+button.submit::after, .btn.primary.arrow::after { content: "  \2192"; }
+.btn.ghost { background: rgba(255, 255, 255, 0.05); border-color: var(--border); color: var(--ink); }
+.btn.ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Fields: dark glass with a gold focus glow */
+input, select, textarea {
+  background: rgba(0, 0, 0, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: var(--ink) !important;
+  border-radius: 10px;
+}
+input::placeholder, textarea::placeholder { color: rgba(246, 244, 239, 0.35); }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: rgba(247, 197, 49, 0.7) !important;
+  box-shadow: 0 0 0 3px rgba(247, 197, 49, 0.16) !important;
+}
+select option { background: #15140f; color: var(--ink); }
+label { color: var(--ink-soft); }
+
+/* Home page details */
+.feature .icon { background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(247, 197, 49, 0.25); }
+.feature:hover { border-color: rgba(247, 197, 49, 0.35); box-shadow: var(--shadow-lg), var(--glass-edge); }
+.device { background: #0b0a08; border-color: rgba(247, 197, 49, 0.18); box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.05); }
+.device .screen { background: #141310; }
+.till-top { background: linear-gradient(135deg, #f7c531, #d99a12); color: #141109; }
+.till-item { border-color: rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); }
+.till-cart { border-top-color: rgba(255, 255, 255, 0.08); }
+.till-pay .cash { background: rgba(247, 197, 49, 0.16); color: var(--accent); }
+.download-row:hover, .download-row.recommended { border-color: rgba(247, 197, 49, 0.45); }
+.chip-soon { background: var(--accent-soft); color: var(--accent); }
+.apple-help { border-style: solid; }
+.next-steps { border-top-color: var(--border); }
+footer { border-top-color: var(--border); background: rgba(5, 5, 5, 0.45); }
+footer a:hover { color: var(--accent); }
+
+/* Privacy Policy and Terms: the text on one big glass sheet */
+body.legal > header { background: rgba(8, 8, 7, 0.55); border-bottom: 1px solid var(--border); }
+body.legal main > .wrap {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg), var(--glass-edge);
+  border-radius: 6px;
+  padding: 40px 44px;
+  max-width: 860px;
+  -webkit-clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+body.legal main { padding: 48px 16px 72px; }
+body.legal h1 { color: var(--ink); }
+body.legal h2 { color: var(--accent); }
+body.legal .card { background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
+body.legal footer { background: transparent; }
+@media (max-width: 600px) { body.legal main > .wrap { padding: 28px 20px; } }
+@media print {
+  body::before { display: none; }
+  body, body.legal main > .wrap { background: #fff !important; color: #14141f !important; box-shadow: none; -webkit-clip-path: none; clip-path: none; }
+  body.legal h1, body.legal h2, p, li { color: #14141f !important; }
+}
+
+/* Payment return pages: one small glass card with the gold "Open NexaPOS" button */
+body.simple main {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg), var(--glass-edge);
+  border-radius: 6px;
+  padding: 40px 32px;
+  -webkit-clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+body.simple main a {
+  color: #141109;
+  background: linear-gradient(180deg, #ffd65a, #f2b818);
+  box-shadow: 0 10px 26px -10px rgba(247, 197, 49, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+@media (max-width: 600px) { body.simple main { margin: 12vh 16px; } }
+
+/* Without frosted glass (very old browsers) the cards are simply dark */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .glass, header.site, .feature, .panel-card, .stat-chip, .sync-chip, .download-row, .apple-help, .doc-card,
+  body.legal main > .wrap, body.simple main { background: rgba(20, 19, 16, 0.94); }
+}
+
+/* A gentle entrance for the cards */
+@media (prefers-reduced-motion: no-preference) {
+  .feature, .panel-card, .doc-card { animation: glass-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .feature:nth-child(2) { animation-delay: 0.05s; } .feature:nth-child(3) { animation-delay: 0.1s; }
+  .feature:nth-child(4) { animation-delay: 0.15s; } .feature:nth-child(5) { animation-delay: 0.2s; }
+  .feature:nth-child(6) { animation-delay: 0.25s; }
+}
+@keyframes glass-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
