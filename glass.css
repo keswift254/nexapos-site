@@ -43,6 +43,8 @@ header.site, .feature, .panel-card, .stat-chip, .sync-chip, .download-row, .appl
   box-shadow: var(--shadow-md), var(--glass-edge);
 }
 header.site { background: var(--glass-header); box-shadow: none; border-width: 0 0 1px; border-color: var(--border); }
+/* The NexaPOS name at the top left goes back to the home page */
+a.brand { color: var(--ink); text-decoration: none; }
 .brand .dot { box-shadow: 0 0 0 4px var(--accent-soft), 0 0 14px var(--glow); }
 
 /* Cut corners - the top-left and bottom-right of a big card, with a thin accent line across each cut */
