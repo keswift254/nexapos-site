@@ -284,9 +284,9 @@
     return d.toLocaleDateString('en-GB', options);
   }
 
-  /** Ordered -> Confirmed -> Paid -> Being prepared -> On the way -> Delivered, with the steps done ticked. */
+  /** Ordered -> Confirmed -> Paid -> In preparation -> On the way -> Delivered, with the steps done ticked. */
   function tracker(o) {
-    var steps = ['Ordered', 'Confirmed', 'Paid', 'Being prepared', 'On the way', 'Delivered'];
+    var steps = ['Ordered', 'Confirmed', 'Paid', 'In preparation', 'On the way', 'Delivered'];
     var at = { requested: 0, pending_payment: 1, awaiting_payment: 1, paid: 2, processing: 3, shipped: 4, delivered: 5 }[o.status];
     if (at === undefined) at = 0;
     var list = el('ol', { class: 'tracker', 'aria-label': 'Order progress: ' + steps[at] });
