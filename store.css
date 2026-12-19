@@ -262,3 +262,4 @@ footer.site { border-top: 1px solid var(--border); padding: 24px 0; font-size: 1
 .was-price .off { color: #15803d; font-weight: 700; }
 .product .was-price { font-size: 12px; margin: 0; }
 .confirm-note { font-size: 13px; margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--accent-soft); }
+.view-cart[hidden] { display: none; }

@@ -10,16 +10,15 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=8">
+<link rel="stylesheet" href="/store.css?v=9">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
 
 <header class="site">
   <div class="wrap">
-    <a class="brand" href="/" aria-label="NexaPOS home"><span class="dot"></span> NexaPOS</a>
+    <a class="brand" href="/shop/" aria-label="NexaPOS shop"><span class="dot"></span> NexaPOS</a>
     <nav class="site" aria-label="Main navigation">
-      <a href="/" class="hide-small">Home</a>
       <a href="/shop/" class="on">Shop</a>
       <a href="/account/">My account</a>
       <a href="/shop/#/cart" class="cart-link" aria-label="Cart" title="Cart"><svg class="cart-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L21 7.5H6.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span class="count" data-cart-count hidden>0</span></a>
@@ -211,6 +210,10 @@
       var qtyText = el('span', { text: '1' });
       var max = p.stock_left || p.few_left || 1000;
       var added = el('p', { class: 'msg ok', role: 'status' });
+      // (2026-12-20 owner) "View cart (2)" next to Add to cart, once the cart has something
+      var viewCart = el('a', { class: 'btn view-cart', href: '#/cart' });
+      function drawViewCart() { var n = S.cartCount(); viewCart.textContent = 'View cart (' + n + ')'; viewCart.hidden = n === 0; }
+      drawViewCart();
       // storage / colour / condition: one choice of each group the owner filled in (a group of one is chosen already)
       var chosen = {};
       var priceText = el('div', { class: 'price' });
@@ -271,10 +274,11 @@
             if (missing.length) { added.className = 'msg err'; var names = missing.map(function (g) { return g[1].toLowerCase(); });
               added.textContent = 'Choose the ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]) + ' first.'; return; }
             S.addToCart(p, qty, Object.assign({}, chosen));
+            drawViewCart();
             added.className = 'msg ok';
-            added.textContent = qty + ' added to your cart. ';
-            added.appendChild(el('a', { href: '#/cart', text: 'Go to cart' }));
-          } })
+            added.textContent = qty + ' added to your cart.';
+          } }),
+          viewCart
         ]),
         buyStats(p),
         p.confirm_first ? el('p', { class: 'confirm-note', text: 'We check this item is available before you pay: send an order request, we confirm it, then you pay.' }) : null,
