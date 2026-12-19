@@ -256,3 +256,9 @@ footer.site { border-top: 1px solid var(--border); padding: 24px 0; font-size: 1
 .buy-stats .few { color: var(--warn-ink); font-weight: 600; }
 .buy-stats .out { color: var(--err-ink); font-weight: 600; }
 .sold-note { display: block; font-size: 12px; color: var(--ink-soft); }
+/* (2026-12-20) a discount: the usual price crossed out and how much is saved */
+.was-price { font-size: 14px; color: var(--ink-soft); margin: 2px 0 0; }
+.was-price s { opacity: 0.85; }
+.was-price .off { color: #15803d; font-weight: 700; }
+.product .was-price { font-size: 12px; margin: 0; }
+.confirm-note { font-size: 13px; margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--accent-soft); }

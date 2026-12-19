@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=7">
+<link rel="stylesheet" href="/store.css?v=8">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -61,6 +61,10 @@
     if (!p.in_stock) return el('span', { class: 'tag out', text: 'Sold out' });
     if (p.few_left) return el('span', { class: 'tag', text: 'Only ' + p.few_left + ' left' });
     return null;
+  }
+  /** How much a discount takes off a usual price, in whole percent (at least 1): the price now and the usual one. */
+  function percentOff(now, was) {
+    return Math.max(1, Math.round(100 * (was - now) / was));
   }
   /** "12 bought · 3 left" under "Add to cart" (owner 2026-12-20); "Sold out" when none are left. */
   function buyStats(p) {
@@ -167,6 +171,7 @@
             el('div', { class: 'body' }, [
               el('span', { class: 'name', text: p.name }),
               el('span', { class: 'price', text: S.hasOptions(p) && S.lowestPrice(p) !== p.price_cents ? 'From ' + S.money(S.lowestPrice(p)) : S.money(S.lowestPrice(p)) }),
+              p.was_price_cents ? el('span', { class: 'was-price' }, [el('s', { text: S.money(S.lowestPrice(p) - p.price_cents + p.was_price_cents) }), el('span', { class: 'off', text: ' -' + percentOff(S.lowestPrice(p), S.lowestPrice(p) - p.price_cents + p.was_price_cents) + '%' })]) : null,
               el('span', { class: 'ship-note', text: 'Shipping included' }),
               p.reviews ? el('span', { class: 'rating', title: p.rating + ' out of 5 from ' + p.reviews + (p.reviews === 1 ? ' review' : ' reviews'), text: S.stars(p.rating) + ' ' + p.rating + ' (' + p.reviews + ')' }) : null,
               p.sold ? el('span', { class: 'sold-note', text: p.sold + ' bought' }) : null,
@@ -209,6 +214,7 @@
       // storage / colour / condition: one choice of each group the owner filled in (a group of one is chosen already)
       var chosen = {};
       var priceText = el('div', { class: 'price' });
+      var wasText = el('div', { class: 'was-price', hidden: !p.was_price_cents });
       var pickers = el('div', { class: 'pickers' });
       // the price of what is chosen so far; a group not chosen yet counts at its cheapest ("From ...")
       function drawPrice() {
@@ -223,6 +229,14 @@
           price += Math.min.apply(null, extras);
         });
         priceText.textContent = (open ? 'From ' : '') + S.money(price);
+        // (2026-12-20) a discount: the usual price crossed out (with the same choices), how much is saved, until when
+        if (p.was_price_cents) {
+          while (wasText.firstChild) wasText.removeChild(wasText.firstChild);
+          var was = price - p.price_cents + p.was_price_cents;
+          wasText.appendChild(el('s', { text: S.money(was) }));
+          wasText.appendChild(el('span', { class: 'off', text: ' Save ' + percentOff(price, was) + '%' }));
+          if (p.sale_ends) wasText.appendChild(el('span', { class: 'soft', text: ' · offer ends ' + day(p.sale_ends + ' 12:00:00') }));
+        }
       }
       S.GROUPS.forEach(function (g) {
         var choices = (p.options || {})[g[0]];
@@ -263,6 +277,7 @@
           } })
         ]),
         buyStats(p),
+        p.confirm_first ? el('p', { class: 'confirm-note', text: 'We check this item is available before you pay: send an order request, we confirm it, then you pay.' }) : null,
         added
       ]);
       var descText = el('div', { class: 'description clamp', text: p.description || '' });
@@ -277,6 +292,7 @@
         el('div', { class: 'card' }, [
           el('h1', { text: p.name }),
           priceText,
+          wasText,
           el('p', { class: 'ship-note', text: 'The price includes shipping: you pay nothing more for delivery.' }),
           p.shipping_time ? el('p', { class: 'ship-time' }, [el('strong', { text: 'Shipping time: ' }), document.createTextNode(p.shipping_time)]) : null,
           el('a', { class: 'rating-line', href: '#reviews', onclick: function (e) { e.preventDefault(); var r = document.getElementById('reviews'); if (r) r.scrollIntoView({ behavior: 'smooth' }); } }, p.reviews
