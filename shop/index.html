@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=4">
+<link rel="stylesheet" href="/store.css?v=5">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -33,7 +33,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=4"></script>
+<script src="/store.js?v=5"></script>
 <script>
 (function () {
   'use strict';
@@ -398,10 +398,26 @@
     var mpesaTouched = false;
     mpesaPhone.input.addEventListener('input', function () { mpesaTouched = true; });
     phone.input.addEventListener('input', function () { if (!mpesaTouched) mpesaPhone.input.value = phone.input.value; });
+    // the delivery address is typed once and kept on the account: with one saved, it shows as a short summary
+    var saved = !!(me.name && me.phone && me.address && me.town);
+    var keep = el('input', { type: 'checkbox', id: 'd-keep', checked: true });
+    var fieldsBox = el('div', {}, name.nodes.concat(phone.nodes, address.nodes, town.nodes, [
+      el('label', { class: 'check' }, [keep, ' Save as my delivery address for next time'])
+    ]));
+    var summary = el('div', { class: 'saved-address' }, [
+      el('div', {}, [
+        el('strong', { text: me.name }), el('span', { class: 'soft', text: ' · ' + me.phone }), el('br'),
+        el('span', { text: me.address + ', ' + me.town })
+      ]),
+      el('button', { class: 'btn small', type: 'button', text: 'Change', onclick: function () { summary.hidden = true; fieldsBox.hidden = false; name.input.focus(); } })
+    ]);
+    summary.hidden = !saved;
+    fieldsBox.hidden = saved;
     var form = el('form', { class: 'card' }, [
       el('h2', { text: 'Delivery' }),
       el('p', { class: 'soft small', text: 'Signed in as ' + me.email }),
-    ].concat(name.nodes, phone.nodes, address.nodes, town.nodes, notes.nodes, [
+      summary, fieldsBox
+    ].concat(notes.nodes, [
       el('h2', { text: 'Payment', style: 'margin-top:22px' }),
       promptOn ? choice('mpesa', 'Pay now with M-Pesa', 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and the order is paid.') : null,
       promptOn ? mpesaWrap : null,
@@ -419,7 +435,8 @@
         payment: pay,
         mpesa_phone: pay === 'mpesa' ? mpesaPhone.input.value : '',
         items: list.map(function (l) { return { product_id: l.id, quantity: l.qty, options: l.opts || {} }; }),
-        delivery: { name: name.input.value, phone: phone.input.value, address: address.input.value, town: town.input.value, notes: notes.input.value }
+        delivery: { name: name.input.value, phone: phone.input.value, address: address.input.value, town: town.input.value, notes: notes.input.value },
+        save_address: !fieldsBox.hidden && keep.checked
       } }).then(function (r) {
         if (r.status === 401) { showCart(); return; }
         if (!r.data.success) {

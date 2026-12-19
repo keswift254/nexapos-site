@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>My account | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=4">
+<link rel="stylesheet" href="/store.css?v=5">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=4"></script>
+<script src="/store.js?v=5"></script>
 <script>
 (function () {
   'use strict';
@@ -431,7 +431,8 @@
     var form = el('form', { class: 'card', style: 'max-width:520px' }, [
       me.username ? el('p', {}, [el('span', { class: 'soft small', text: 'Your username' }), el('br'), el('strong', { text: me.username }),
         el('span', { class: 'soft small', style: 'display:block', text: 'Your reviews show it partly hidden (' + (me.username.length <= 4 ? me.username.slice(0, 1) + '•••' : me.username.slice(0, 2) + '•••' + me.username.slice(-2)) + '); never your email or name.' })]) : null,
-      el('p', { class: 'soft small', text: 'Used to fill in the delivery form when you order.' })
+      el('h2', { style: 'margin:4px 0 0;font-size:18px', text: 'Delivery address' }),
+      el('p', { class: 'soft small', text: 'Saved for your orders, so you do not type it again at checkout. Change it here any time.' })
     ]);
     fields.forEach(function (f) {
       inputs[f[0]] = el('input', { id: 'me-' + f[0], type: f[3], autocomplete: f[2], value: me[f[0]] || '', maxlength: f[0] === 'address' ? '300' : '120' });
