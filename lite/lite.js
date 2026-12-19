@@ -285,6 +285,9 @@
     // The owner, 2026-11-23: "I want the reports section completely removed from cashier user" - nothing opens it for one.
     if (name === 'reports' && !window.NexaLiteCore.canSeeShopFigures(core.currentUser())) { name = 'home'; }
     ui.tab = name;
+    // New Sale gets the whole width of a wide screen, for the items and the cart side by side
+    var page = document.getElementsByClassName('page')[0];
+    if (page) { page.className = name === 'sell' ? 'page salewide' : 'page'; }
     for (var i = 0; i < TAB_NAMES.length; i++) {
       show('panel-' + TAB_NAMES[i], TAB_NAMES[i] === name);
     }
@@ -309,6 +312,17 @@
     else if (p.stockQty <= p.reorderLevel) { cell.appendChild(make('span', 'badge low', 'Low')); }
   }
 
+  /** Green above the reorder level, red at or below it (owner, 2026-12-19), as in the apps. */
+  function stockClass(p) {
+    return p.stockQty <= p.reorderLevel ? 'stock-low' : 'stock-ok';
+  }
+
+  function cartQty(productId) {
+    var n = 0;
+    for (var i = 0; i < ui.cart.length; i++) { if (ui.cart[i].productId === productId) { n += ui.cart[i].qty; } }
+    return n;
+  }
+
   function renderPicker() {
     var found = core.searchProducts(el('sell-search').value, null, false);
     var body = el('sell-picker');
@@ -318,10 +332,14 @@
       (function (p) {
         var row = make('tr');
         var name = make('td', '', p.name);
-        name.appendChild(make('div', 'sku', p.sku));
+        var inCart = cartQty(p.id);
+        if (inCart > 0) { name.appendChild(make('span', 'badge incart', 'In cart \u00d7 ' + inCart)); }
+        var category = core.categoryName(p.categoryId);
+        name.appendChild(make('div', 'sku', p.sku + (category ? ' \u00b7 ' + category : '')));
         row.appendChild(name);
         row.appendChild(make('td', 'num', core.formatCents(Sale.priceFor(p, ui.saleType))));
-        var stock = make('td', 'num', String(p.stockQty));
+        // the stock stays in sight while the item is in the cart: green above the reorder level, red at or below it
+        var stock = make('td', 'num ' + stockClass(p), String(p.stockQty));
         stockBadge(stock, p);
         row.appendChild(stock);
         var action = make('td', 'num');
@@ -405,16 +423,23 @@
     return n;
   }
 
-  /** Two steps, as in the app: pick products, then Cart & Checkout. */
+  /** As in the app (owner, 2026-12-19): the items and the cart on one screen; 'cart' also brings the cart into sight
+   * where it sits below the items (a narrow screen). Held sales take the screen on their own. */
   function showView(name) {
     ui.view = name;
-    show('view-pick', name === 'pick');
-    show('view-cart', name === 'cart');
+    var sale = name !== 'held';
+    show('view-pick', sale);
+    show('view-cart', sale);
     show('view-held', name === 'held');
-    if (name === 'cart') { renderCart(); }
+    if (sale) { renderCart(); }
     if (name === 'held') { renderHeld(); }
+    if (name === 'cart') { window.setTimeout(cartIntoSight, 0); }
   }
-  el('view-cart-button').onclick = function () { showView('cart'); };
+  function cartIntoSight() {
+    var box = el('view-cart').getBoundingClientRect();
+    if (box.top > (window.innerHeight || document.documentElement.clientHeight) - 80) { el('view-cart').scrollIntoView(true); }
+  }
+  el('view-cart-button').onclick = function () { el('view-cart').scrollIntoView(true); };
   el('back-to-products').onclick = function () { showView('pick'); };
 
   /** Marks a cart line for a moment and brings it into sight if it is off the screen. */
@@ -436,7 +461,14 @@
       (function (line, index) {
         var row = make('tr');
         var name = make('td', '', line.item.name);
-        name.appendChild(make('div', 'sku', core.formatCents(line.unit) + ' each'));
+        var product = t.map[line.item.productId];
+        var category = product ? core.categoryName(product.categoryId) : null;
+        var details = make('div', 'sku', core.formatCents(line.unit) + ' each' + (category ? ' \u00b7 ' + category : ''));
+        if (product) {
+          details.appendChild(document.createTextNode(' \u00b7 '));
+          details.appendChild(make('span', stockClass(product), product.stockQty > 0 ? product.stockQty + ' in stock' : 'None in stock'));
+        }
+        name.appendChild(details);
         row.appendChild(name);
         var controls = make('td', 'num');
         var minus = make('button', 'small secondary', '-');
@@ -493,7 +525,9 @@
     if (received !== null && received < t.total && ui.cart.length > 0) { totalRow('Still owed', core.formatCents(t.total - received)); }
 
     var count = cartCount();
-    setText('view-cart-button', count === 0 ? 'View cart' : 'View cart (' + count + ') \u00b7 ' + core.formatCents(t.total));
+    setText('view-cart-button', count === 0 ? 'Go to the cart' : 'Go to the cart (' + count + ') \u00b7 ' + core.formatCents(t.total));
+    // the items' "In cart" marks follow the cart
+    if (ui.tab === 'sell' && ui.view !== 'held') { renderPicker(); }
     var blocked = core.sellBlockedReason();
     el('complete-button').disabled = ui.cart.length === 0 || !!blocked || !t.discountOk || ui.starting;
     el('show-qr-button').disabled = ui.cart.length === 0 || !!blocked || !t.discountOk || ui.starting;

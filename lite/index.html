@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="lite-build" content="2026-12-19.1">
+  <meta name="lite-build" content="2026-12-19.2">
   <title>NexaPOS Lite</title>
   <style>
     /* The look of the apps (Material 3, indigo): the exact colours of the app's own theme. */
@@ -283,6 +283,18 @@
     /* A cart line that just got one more (owner, 2026-12-19), marked for a moment */
     tr.flashline td { background: #DEE0FF; }
     @media print { body:before { display: none; } }
+    /* New Sale on one screen, like the apps (2026-12-19.2): side by side on a wide screen, items above the cart on a narrow one */
+    .page.salewide { max-width: 1240px; }
+    .stock-ok { color: #1B6B2F; font-weight: 600; }
+    .stock-low { color: #BA1A1A; font-weight: 600; }
+    .badge.incart { background: #DEE0FF; color: #1A237E; margin-left: 8px; }
+    #held-button-pick { display: none !important; }
+    @media (min-width: 900px) {
+      #sale-split { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
+      #sale-split > #view-pick { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; margin-right: 14px; }
+      #sale-split > #view-cart { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; }
+      #view-cart-button { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -421,7 +433,9 @@
           </div>
         </div>
         <div id="sell-form">
-          <!-- Step 1, like the app's New Sale screen: pick products -->
+          <!-- Like the app's New Sale screen (owner, 2026-12-19): the items and the cart on one screen - side by side
+               on a wide screen, the items above the cart on a narrow one -->
+          <div id="sale-split">
           <div id="view-pick">
             <div class="card">
               <input id="sell-search" type="text" placeholder="Search products, or scan a barcode..." autocapitalize="none" autocorrect="off" autocomplete="off">
@@ -431,14 +445,14 @@
               <p class="muted" id="sell-picker-note"></p>
             </div>
             <div id="pick-message"></div>
-            <button id="view-cart-button" class="big" type="button">View cart</button>
+            <button id="view-cart-button" class="big" type="button">Go to the cart</button>
             <button id="held-button-pick" class="secondary wide hidden" type="button">Held sales</button>
           </div>
 
-          <!-- Step 2, like the app's Cart & Checkout screen -->
-          <div id="view-cart" class="hidden">
+          <!-- The cart and checkout -->
+          <div id="view-cart">
             <div>
-              <button id="back-to-products" class="secondary small" type="button" style="margin:0 6px 6px 0">&lsaquo; Add more items</button>
+              <button id="back-to-products" class="secondary small hidden" type="button" style="margin:0 6px 6px 0">&lsaquo; Add more items</button>
               <button id="held-button-cart" class="secondary small hidden" type="button" style="margin:0 0 6px">Held sales</button>
             </div>
             <div class="card">
@@ -491,6 +505,8 @@
               <button id="hold-button" class="secondary" type="button">Hold this sale</button>
               <button id="clear-button" class="secondary" type="button">Clear this sale</button>
             </div>
+          </div>
+
           </div>
 
           <!-- Held sales, like the app's: sales set aside to serve someone else first -->
@@ -696,6 +712,6 @@
   <script src="lite-sale.js?v=7"></script>
   <script src="lite-barcode.js?v=1"></script>
   <script src="lite-core.js?v=25"></script>
-  <script src="lite.js?v=32"></script>
+  <script src="lite.js?v=33"></script>
 </body>
 </html>
