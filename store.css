@@ -102,6 +102,16 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-ink); }
 .tag.out { background: var(--err-bg); color: var(--err-ink); }
 .empty { text-align: center; padding: 60px 20px; color: var(--ink-soft); }
+.more-btn { display: block; margin: 22px auto 0; min-width: 220px; }
+.more-btn[hidden] { display: none; }
+/* phones: two items a row, so a big shop is not one long column */
+@media (max-width: 560px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .product .body { padding: 10px 11px 12px; }
+  .product .name { font-size: 14px; }
+  .price { font-size: 15px; }
+  .rating { font-size: 12px; letter-spacing: 0; }
+}
 
 /* one product */
 .back { display: inline-block; margin-bottom: 14px; font-size: 14px; }

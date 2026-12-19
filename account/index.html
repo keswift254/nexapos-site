@@ -315,6 +315,7 @@
     var message = el('p', { class: 'msg', role: 'status' });
     // photos with the review (up to 4): shrunk on the phone, sent when chosen, kept with the review when it is posted
     var photos = (item.images || []).slice();
+    var previews = {};   // a photo just added shows from this phone: the shop serves it only once the review is posted
     var photoBox = el('div', { class: 'review-photos' });
     var file = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: function () {
       var files = Array.prototype.slice.call(file.files || []);
@@ -324,9 +325,11 @@
         if (!f) return;
         if (photos.length >= 4) { message.className = 'msg err'; message.textContent = 'At most 4 photos.'; return; }
         message.className = 'msg'; message.textContent = 'Adding the photo...';
-        S.shrinkPhoto(f).then(function (data) { return S.api('store_upload_review_image', { auth: true, body: { data: data } }); }).then(function (r) {
+        var shrunk = '';
+        S.shrinkPhoto(f).then(function (data) { shrunk = data; return S.api('store_upload_review_image', { auth: true, body: { data: data } }); }).then(function (r) {
           if (r.status === 401) { signedOut(); return; }
           if (!r.data.success) { message.className = 'msg err'; message.textContent = r.data.message || 'The photo could not be added.'; return; }
+          previews[r.data.id] = shrunk;
           photos.push(r.data.id); drawPhotos();
           message.className = 'msg'; message.textContent = 'Photo added. Post the review to share it.';
           next();
@@ -337,7 +340,7 @@
       while (photoBox.firstChild) photoBox.removeChild(photoBox.firstChild);
       photos.forEach(function (imageId, i) {
         photoBox.appendChild(el('span', { class: 'review-photo' }, [
-          el('img', { src: S.imageUrl(imageId), alt: 'Your photo ' + (i + 1) }),
+          el('img', { src: previews[imageId] || S.imageUrl(imageId), alt: 'Your photo ' + (i + 1) }),
           el('button', { type: 'button', 'aria-label': 'Remove photo ' + (i + 1), text: '✕', onclick: function () { photos.splice(i, 1); drawPhotos(); } })
         ]));
       });

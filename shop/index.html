@@ -101,8 +101,14 @@
         var labels = S.GROUPS.map(function (g) { return ((p.options || {})[g[0]] || []).map(function (o) { return o.label; }).join(' '); }).join(' ');
         p._find = ' ' + norm(p.name + ' ' + p.description + ' ' + labels);
       });
+      // a big shop shows 24 items at a time (a "Show more" button adds the next 24); search always looks through all of them
+      var PAGE = 24, limit = PAGE, lastSearch = null;
+      var more = el('button', { type: 'button', class: 'btn more-btn', onclick: function () { limit += PAGE; fill(); } });
+      view.appendChild(more);
       function fill() {
         while (grid.firstChild) grid.removeChild(grid.firstChild);
+        if (search !== lastSearch) { lastSearch = search; limit = PAGE; }
+        more.hidden = true;
         var words = norm(search).split(' ').filter(Boolean);
         var shown = c.products.filter(function (p) {
           return words.every(function (w) { return p._find.indexOf(' ' + w) !== -1 || (w.length >= 4 && p._find.indexOf(w) !== -1); });
@@ -112,7 +118,7 @@
           grid.appendChild(el('p', { class: 'empty', text: c.products.length ? 'Nothing matches "' + search.trim() + '".' : 'The shop has no items yet. Check back soon.' }));
           return;
         }
-        shown.forEach(function (p) {
+        shown.slice(0, limit).forEach(function (p) {
           grid.appendChild(el('a', { class: 'card product', href: '#/p/' + p.id }, [
             el('div', { class: 'pic' }, [picture(p.images[0], p.name)]),
             el('div', { class: 'body' }, [
@@ -123,6 +129,10 @@
             ])
           ]));
         });
+        if (shown.length > limit) {
+          more.hidden = false;
+          more.textContent = 'Show more (' + (shown.length - limit) + ' more)';
+        }
       }
       fill();
     }).catch(function (e) { problem(e.message, showList); });
