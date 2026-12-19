@@ -75,15 +75,50 @@
   function cart() {
     try {
       var list = JSON.parse(read(CART_KEY) || '[]');
-      return Array.isArray(list) ? list.filter(function (l) { return l && Number.isInteger(l.id) && Number.isInteger(l.qty) && l.qty > 0; }) : [];
+      return Array.isArray(list) ? list.filter(function (l) { return l && Number.isInteger(l.id) && Number.isInteger(l.qty) && l.qty > 0; }).map(function (l) {
+        if (!l.opts || typeof l.opts !== 'object' || Array.isArray(l.opts)) l.opts = {};
+        return l;
+      }) : [];
     } catch (e) { return []; }
   }
   function saveCart(list) { write(CART_KEY, JSON.stringify(list)); updateCartBadges(); }
-  function addToCart(product, qty) {
+
+  // ---- product options: storage, colour, condition (the owner sets them per product) ----------------------------------
+  var GROUPS = [['storage', 'Storage'], ['colour', 'Colour'], ['condition', 'Condition']];
+  function optionKey(opts) { return GROUPS.map(function (g) { return (opts && opts[g[0]]) || ''; }).join('|'); }
+  /** The extra cents of the chosen options, or null when a choice is missing or no longer offered. */
+  function optionExtra(product, opts) {
+    var extra = 0, ok = true;
+    GROUPS.forEach(function (g) {
+      var choices = (product.options || {})[g[0]];
+      if (!choices || !choices.length) return;
+      var hit = choices.filter(function (c) { return opts && c.label === opts[g[0]]; })[0];
+      if (!hit) ok = false; else extra += hit.extra_cents;
+    });
+    return ok ? extra : null;
+  }
+  /** "256GB, Mint, 95% condition" (what the order and receipt say too). */
+  function optionWords(product, opts) {
+    return GROUPS.filter(function (g) { var c = (product.options || {})[g[0]]; return c && c.length && opts && opts[g[0]]; })
+      .map(function (g) { return g[0] === 'condition' ? opts[g[0]] + ' condition' : opts[g[0]]; }).join(', ');
+  }
+  /** The cheapest price of a product with options (for "From KSh ..."). */
+  function lowestPrice(product) {
+    var price = product.price_cents;
+    GROUPS.forEach(function (g) {
+      var choices = (product.options || {})[g[0]];
+      if (choices && choices.length) price += Math.min.apply(null, choices.map(function (c) { return c.extra_cents; }));
+    });
+    return price;
+  }
+  function hasOptions(product) { return GROUPS.some(function (g) { var c = (product.options || {})[g[0]]; return c && c.length; }); }
+
+  function addToCart(product, qty, opts) {
+    opts = opts || {};
     var list = cart();
-    var line = list.filter(function (l) { return l.id === product.id; })[0];
+    var line = list.filter(function (l) { return l.id === product.id && optionKey(l.opts) === optionKey(opts); })[0];
     if (line) line.qty = Math.min(1000, line.qty + qty);
-    else list.push({ id: product.id, qty: Math.min(1000, qty), name: product.name, price_cents: product.price_cents, image: product.images && product.images[0] || null });
+    else list.push({ id: product.id, qty: Math.min(1000, qty), opts: opts, name: product.name, price_cents: product.price_cents, image: product.images && product.images[0] || null });
     saveCart(list);
   }
   function cartCount() { return cart().reduce(function (n, l) { return n + l.qty; }, 0); }
@@ -171,12 +206,36 @@
     return '★★★★★'.slice(0, full) + '☆☆☆☆☆'.slice(0, 5 - full);
   }
 
+  /** A photo shrunk in the browser (longest side 1600 px, JPEG) as a data URL - phone photos are large. */
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { reject(new Error('Use a JPEG, PNG or WebP photo.')); return; }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('That photo could not be read.')); };
+      img.src = url;
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', updateCartBadges);
   window.addEventListener('storage', function (e) { if (e.key === CART_KEY) updateCartBadges(); });
 
   window.NexaShop = {
     api: api, imageUrl: imageUrl, money: money, when: when, el: el, stars: stars,
     token: token, setToken: setToken, browserId: browserId, signInBox: signInBox,
-    cart: cart, saveCart: saveCart, addToCart: addToCart, cartCount: cartCount, updateCartBadges: updateCartBadges
+    cart: cart, saveCart: saveCart, addToCart: addToCart, GROUPS: GROUPS, optionKey: optionKey, optionExtra: optionExtra,
+    optionWords: optionWords, lowestPrice: lowestPrice, hasOptions: hasOptions, shrinkPhoto: shrinkPhoto, cartCount: cartCount, updateCartBadges: updateCartBadges
   };
 })();
