@@ -100,7 +100,7 @@
   /** "256GB, Mint, 95% condition" (what the order and receipt say too). */
   function optionWords(product, opts) {
     return GROUPS.filter(function (g) { var c = (product.options || {})[g[0]]; return c && c.length && opts && opts[g[0]]; })
-      .map(function (g) { return g[0] === 'condition' ? opts[g[0]] + ' condition' : opts[g[0]]; }).join(', ');
+      .map(function (g) { return g[0] === 'condition' && opts[g[0]] !== 'Used' ? opts[g[0]] + ' condition' : opts[g[0]]; }).join(', ');
   }
   /** The cheapest price of a product with options (for "From KSh ..."). */
   function lowestPrice(product) {

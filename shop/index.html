@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=6">
+<link rel="stylesheet" href="/store.css?v=7">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -33,7 +33,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=6"></script>
+<script src="/store.js?v=7"></script>
 <script>
 (function () {
   'use strict';
@@ -61,6 +61,14 @@
     if (!p.in_stock) return el('span', { class: 'tag out', text: 'Sold out' });
     if (p.few_left) return el('span', { class: 'tag', text: 'Only ' + p.few_left + ' left' });
     return null;
+  }
+  /** "12 bought · 3 left" under "Add to cart" (owner 2026-12-20); "Sold out" when none are left. */
+  function buyStats(p) {
+    var parts = [];
+    parts.push(el('span', { text: (p.sold || 0) + ' bought' }));
+    if (!p.in_stock) parts.push(el('span', { class: 'out', text: 'Sold out' }));
+    else if (p.stock_left !== null && p.stock_left !== undefined) parts.push(el('span', { class: p.stock_left <= 5 ? 'few' : '', text: p.stock_left + ' left' }));
+    return el('p', { class: 'buy-stats' }, parts);
   }
   /** "12 Nov 2026" from a "2026-11-12 12:00:00" time (UTC). */
   function day(utc) {
@@ -160,7 +168,8 @@
               el('span', { class: 'name', text: p.name }),
               el('span', { class: 'price', text: S.hasOptions(p) && S.lowestPrice(p) !== p.price_cents ? 'From ' + S.money(S.lowestPrice(p)) : S.money(S.lowestPrice(p)) }),
               el('span', { class: 'ship-note', text: 'Shipping included' }),
-              p.reviews ? el('span', { class: 'rating', title: p.rating + ' out of 5', text: S.stars(p.rating) + ' (' + p.reviews + ')' }) : null,
+              p.reviews ? el('span', { class: 'rating', title: p.rating + ' out of 5 from ' + p.reviews + (p.reviews === 1 ? ' review' : ' reviews'), text: S.stars(p.rating) + ' ' + p.rating + ' (' + p.reviews + ')' }) : null,
+              p.sold ? el('span', { class: 'sold-note', text: p.sold + ' bought' }) : null,
               stockTag(p)
             ])
           ]));
@@ -195,7 +204,7 @@
       });
       var qty = 1;
       var qtyText = el('span', { text: '1' });
-      var max = p.few_left || 1000;
+      var max = p.stock_left || p.few_left || 1000;
       var added = el('p', { class: 'msg ok', role: 'status' });
       // storage / colour / condition: one choice of each group the owner filled in (a group of one is chosen already)
       var chosen = {};
@@ -225,7 +234,7 @@
           choices.forEach(function (o) {
             var on = chosen[g[0]] === o.label;
             row.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', class: on ? 'on' : '',
-              text: o.label + (g[0] === 'condition' ? ' condition' : ''), onclick: function () {
+              text: o.label + (g[0] === 'condition' && o.label !== 'Used' ? ' condition' : ''), onclick: function () {
                 chosen[g[0]] = o.label; drawChips(); drawPrice(); added.textContent = '';
                 if (o.image_id) showPhoto(o.image_id); // the colour's own photo
               } }));
@@ -253,6 +262,7 @@
             added.appendChild(el('a', { href: '#/cart', text: 'Go to cart' }));
           } })
         ]),
+        buyStats(p),
         added
       ]);
       var descText = el('div', { class: 'description clamp', text: p.description || '' });
@@ -268,8 +278,10 @@
           el('h1', { text: p.name }),
           priceText,
           el('p', { class: 'ship-note', text: 'The price includes shipping: you pay nothing more for delivery.' }),
-          p.reviews ? el('div', { class: 'rating', text: S.stars(p.rating) + ' ' + p.rating + ' (' + p.reviews + (p.reviews === 1 ? ' review)' : ' reviews)') }) : null,
-          stockTag(p),
+          p.shipping_time ? el('p', { class: 'ship-time' }, [el('strong', { text: 'Shipping time: ' }), document.createTextNode(p.shipping_time)]) : null,
+          el('a', { class: 'rating-line', href: '#reviews', onclick: function (e) { e.preventDefault(); var r = document.getElementById('reviews'); if (r) r.scrollIntoView({ behavior: 'smooth' }); } }, p.reviews
+            ? [el('span', { class: 'rating', text: S.stars(p.rating) }), el('strong', { text: ' ' + p.rating + ' out of 5' }), el('span', { class: 'soft', text: ' · ' + p.reviews + (p.reviews === 1 ? ' review' : ' reviews') })]
+            : [el('span', { class: 'rating', text: '☆☆☆☆☆' }), el('span', { class: 'soft', text: ' No reviews yet' })]),
           buy,
           el('p', {}, [el('button', { class: 'btn', type: 'button', text: '💬 Ask about this', onclick: function () { askAbout(p); } })]),
           description
@@ -278,7 +290,7 @@
       // a long description is folded under the buttons, so the choices and "Add to cart" never need scrolling to
       if (descText.scrollHeight > descText.clientHeight + 4) { descText.classList.add('folded'); moreBtn.hidden = false; }
       else descText.classList.remove('clamp');
-      var reviews = el('section', { class: 'reviews card' }, [el('h2', { text: 'Reviews' })]);
+      var reviews = el('section', { class: 'reviews card', id: 'reviews' }, [el('h2', { text: 'Reviews' })]);
       if (p.review_list.length === 0) reviews.appendChild(el('p', { class: 'soft', text: 'No reviews yet. Customers can give stars, write a review and add photos once an item has been delivered to them.' }));
       if (p.reviews) {
         // the average and how many gave 5, 4, 3, 2 and 1 stars
