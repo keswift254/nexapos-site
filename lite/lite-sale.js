@@ -374,6 +374,59 @@
   }
 
   /**
+   * Chemist features: the batch of a product that sells next, as the apps show it beside the price and in the cart (app
+   * 2.1.14, ShelfExpiry / nextToSellByProduct / remainingPerBatch). The shop server sends each medicine's batches on the
+   * shelf ("batches", earliest expiry first, each with what it received); this works the shelf out again from the stock
+   * the iPad has NOW, so a batch sold out here moves on at once, before the next catalog. The rule: the earliest expiry
+   * goes out first, so what is left is the latest-expiring stock - fill the batches from the latest expiry back (on the
+   * same expiry, the larger batch number first), each up to what it received; the earliest of what is left sells next.
+   *
+   * product: {stockQty, batches: [{batchNumber, expiryDate (yyyy-mm-dd), received}]}, today: yyyy-mm-dd on this iPad
+   * -> {expiryDate, batchNumber, otherBatches, expired, label} | null (Chemist features off, nothing dated on the shelf).
+   * label: "Exp 05-2027 · Batch B12 · +1 more batch" or "Expired 11-2026 · ...", the apps' own words.
+   */
+  function shelfExpiry(product, today) {
+    var list = product && product.batches && product.batches.length ? product.batches : [];
+    var batches = [];
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (b && typeof b.expiryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.expiryDate) && isInt(b.received) && b.received > 0) {
+        batches.push({ batchNumber: typeof b.batchNumber === 'string' ? b.batchNumber : null, expiryDate: b.expiryDate, received: b.received });
+      }
+    }
+    if (batches.length === 0) {
+      return null;
+    }
+    function compare(a, b) {
+      if (a.expiryDate !== b.expiryDate) { return a.expiryDate < b.expiryDate ? -1 : 1; }
+      var x = a.batchNumber || '';
+      var y = b.batchNumber || '';
+      return x === y ? 0 : (x < y ? -1 : 1);
+    }
+    batches.sort(function (a, b) { return compare(b, a); }); // latest first, to fill
+    var left = isInt(product.stockQty) && product.stockQty > 0 ? product.stockQty : 0;
+    var onShelf = [];
+    for (var j = 0; j < batches.length && left > 0; j++) {
+      var take = Math.min(batches[j].received, left);
+      onShelf.push(batches[j]);
+      left -= take;
+    }
+    if (onShelf.length === 0) {
+      return null;
+    }
+    onShelf.sort(compare);
+    var next = onShelf[0];
+    var others = onShelf.length - 1;
+    var expired = next.expiryDate < today;
+    var parts = [(expired ? 'Expired ' : 'Exp ') + next.expiryDate.substring(5, 7) + '-' + next.expiryDate.substring(0, 4)];
+    var number = trim(next.batchNumber);
+    if (number) { parts.push('Batch ' + number); }
+    if (others === 1) { parts.push('+1 more batch'); }
+    if (others > 1) { parts.push('+' + others + ' more batches'); }
+    return { expiryDate: next.expiryDate, batchNumber: next.batchNumber, otherBatches: others, expired: expired, label: parts.join(' \u00b7 ') };
+  }
+
+  /**
    * A new expense, as the app writes it: ONE record (the expense), entered by the logged-in user, created and updated at the
    * same moment. input: {title, amountCents, expenseDate (yyyy-mm-dd), note, userId, deviceId, now(), nextRev, randomHex(bytes)}
    * -> {ok, changes, nextRev, expense: the record} | {ok:false, message}
@@ -800,6 +853,7 @@
     MAX_REFUND_REASON: MAX_REFUND_REASON,
     dayOf: dayOf,
     priceFor: priceFor,
+    shelfExpiry: shelfExpiry,
     newSaleNumber: newSaleNumber,
     isoStamp: isoStamp,
     uuid: uuid,
