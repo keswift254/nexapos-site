@@ -5,3 +5,5 @@
 <FilesMatch "\.(html|js|css)$">
 Header set Cache-Control "no-cache, must-revalidate"
 </FilesMatch>
+# The Lite till and its guides are for shops, not for Google: keep them out of search results (2026-12-13).
+Header set X-Robots-Tag "noindex"

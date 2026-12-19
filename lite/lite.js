@@ -285,6 +285,9 @@
     // The owner, 2026-11-23: "I want the reports section completely removed from cashier user" - nothing opens it for one.
     if (name === 'reports' && !window.NexaLiteCore.canSeeShopFigures(core.currentUser())) { name = 'home'; }
     ui.tab = name;
+    // New Sale gets the whole width of a wide screen, for the items and the cart side by side
+    var page = document.getElementsByClassName('page')[0];
+    if (page) { page.className = name === 'sell' ? 'page salewide' : 'page'; }
     for (var i = 0; i < TAB_NAMES.length; i++) {
       show('panel-' + TAB_NAMES[i], TAB_NAMES[i] === name);
     }
@@ -309,6 +312,17 @@
     else if (p.stockQty <= p.reorderLevel) { cell.appendChild(make('span', 'badge low', 'Low')); }
   }
 
+  /** Green above the reorder level, red at or below it (owner, 2026-12-19), as in the apps. */
+  function stockClass(p) {
+    return p.stockQty <= p.reorderLevel ? 'stock-low' : 'stock-ok';
+  }
+
+  function cartQty(productId) {
+    var n = 0;
+    for (var i = 0; i < ui.cart.length; i++) { if (ui.cart[i].productId === productId) { n += ui.cart[i].qty; } }
+    return n;
+  }
+
   function renderPicker() {
     var found = core.searchProducts(el('sell-search').value, null, false);
     var body = el('sell-picker');
@@ -318,10 +332,14 @@
       (function (p) {
         var row = make('tr');
         var name = make('td', '', p.name);
-        name.appendChild(make('div', 'sku', p.sku));
+        var inCart = cartQty(p.id);
+        if (inCart > 0) { name.appendChild(make('span', 'badge incart', 'In cart \u00d7 ' + inCart)); }
+        var category = core.categoryName(p.categoryId);
+        name.appendChild(make('div', 'sku', p.sku + (category ? ' \u00b7 ' + category : '')));
         row.appendChild(name);
         row.appendChild(make('td', 'num', core.formatCents(Sale.priceFor(p, ui.saleType))));
-        var stock = make('td', 'num', String(p.stockQty));
+        // the stock stays in sight while the item is in the cart: green above the reorder level, red at or below it
+        var stock = make('td', 'num ' + stockClass(p), String(p.stockQty));
         stockBadge(stock, p);
         row.appendChild(stock);
         var action = make('td', 'num');
@@ -353,7 +371,10 @@
         }
         ui.cart[i].qty += 1;
         say('pick-message', '', '');
+        // As in the app (owner, 2026-12-19): one more on its line, and the line is shown and marked for a moment.
+        ui.flashId = product.id;
         renderCart();
+        ui.flashId = null;
         return;
       }
     }
@@ -402,17 +423,34 @@
     return n;
   }
 
-  /** Two steps, as in the app: pick products, then Cart & Checkout. */
+  /** As in the app (owner, 2026-12-19): the items and the cart on one screen; 'cart' also brings the cart into sight
+   * where it sits below the items (a narrow screen). Held sales take the screen on their own. */
   function showView(name) {
     ui.view = name;
-    show('view-pick', name === 'pick');
-    show('view-cart', name === 'cart');
+    var sale = name !== 'held';
+    show('view-pick', sale);
+    show('view-cart', sale);
     show('view-held', name === 'held');
-    if (name === 'cart') { renderCart(); }
+    if (sale) { renderCart(); }
     if (name === 'held') { renderHeld(); }
+    if (name === 'cart') { window.setTimeout(cartIntoSight, 0); }
   }
-  el('view-cart-button').onclick = function () { showView('cart'); };
+  function cartIntoSight() {
+    var box = el('view-cart').getBoundingClientRect();
+    if (box.top > (window.innerHeight || document.documentElement.clientHeight) - 80) { el('view-cart').scrollIntoView(true); }
+  }
+  el('view-cart-button').onclick = function () { el('view-cart').scrollIntoView(true); };
   el('back-to-products').onclick = function () { showView('pick'); };
+
+  /** Marks a cart line for a moment and brings it into sight if it is off the screen. */
+  function flashRow(row) {
+    row.className = 'flashline';
+    window.setTimeout(function () {
+      var box = row.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > (window.innerHeight || document.documentElement.clientHeight)) { row.scrollIntoView(false); }
+    }, 0);
+    window.setTimeout(function () { row.className = ''; }, 1500);
+  }
 
   function renderCart() {
     var t = totals();
@@ -423,7 +461,14 @@
       (function (line, index) {
         var row = make('tr');
         var name = make('td', '', line.item.name);
-        name.appendChild(make('div', 'sku', core.formatCents(line.unit) + ' each'));
+        var product = t.map[line.item.productId];
+        var category = product ? core.categoryName(product.categoryId) : null;
+        var details = make('div', 'sku', core.formatCents(line.unit) + ' each' + (category ? ' \u00b7 ' + category : ''));
+        if (product) {
+          details.appendChild(document.createTextNode(' \u00b7 '));
+          details.appendChild(make('span', stockClass(product), product.stockQty > 0 ? product.stockQty + ' in stock' : 'None in stock'));
+        }
+        name.appendChild(details);
         row.appendChild(name);
         var controls = make('td', 'num');
         var minus = make('button', 'small secondary', '-');
@@ -450,6 +495,7 @@
         controls.appendChild(plus);
         row.appendChild(controls);
         row.appendChild(make('td', 'num', core.formatCents(line.total)));
+        if (ui.flashId && line.item.productId === ui.flashId) { flashRow(row); }
         var remove = make('td', 'num');
         var x = make('button', 'small secondary', '\u00d7');
         x.type = 'button';
@@ -479,7 +525,9 @@
     if (received !== null && received < t.total && ui.cart.length > 0) { totalRow('Still owed', core.formatCents(t.total - received)); }
 
     var count = cartCount();
-    setText('view-cart-button', count === 0 ? 'View cart' : 'View cart (' + count + ') \u00b7 ' + core.formatCents(t.total));
+    setText('view-cart-button', count === 0 ? 'Go to the cart' : 'Go to the cart (' + count + ') \u00b7 ' + core.formatCents(t.total));
+    // the items' "In cart" marks follow the cart
+    if (ui.tab === 'sell' && ui.view !== 'held') { renderPicker(); }
     var blocked = core.sellBlockedReason();
     el('complete-button').disabled = ui.cart.length === 0 || !!blocked || !t.discountOk || ui.starting;
     el('show-qr-button').disabled = ui.cart.length === 0 || !!blocked || !t.discountOk || ui.starting;
@@ -1071,29 +1119,33 @@
       box.appendChild(row);
     }
     var i;
+    function labelled(row) { return row.label ? row.label + ': ' + row.value : row.value; }
+    // the apps' compact receipt (app 2.1.6): details under the name, no dashed line before the total, "Powered by" last
     if (sheet.reprint) { line('pp-reprint', 'REPRINT'); }
     line('pp-center pp-shop', sheet.shopName);
-    line('pp-center', sheet.poweredBy);
-    if (sheet.address) { line('pp-center', sheet.address); }
-    if (sheet.phone) { line('pp-center', sheet.phone); }
     if (sheet.title) { line('pp-title', sheet.title); }
+    for (i = 0; i < sheet.headerLines.length; i++) { line('pp-center', sheet.headerLines[i]); }
     rule(false);
-    for (i = 0; i < sheet.meta.length; i++) { line('', sheet.meta[i].label + ': ' + sheet.meta[i].value); }
+    for (i = 0; i < sheet.meta.length; i++) { line('', labelled(sheet.meta[i])); }
     rule(false);
     for (i = 0; i < sheet.lines.length; i++) {
       pair('', sheet.lines[i].name + '      ' + sheet.lines[i].quantity + ' x ' + sheet.lines[i].unit, sheet.lines[i].total);
     }
-    rule(true);
     for (i = 0; i < sheet.totals.length; i++) { pair(sheet.totals[i].grand ? 'pp-total' : '', sheet.totals[i].label, sheet.totals[i].value); }
     rule(false);
     for (i = 0; i < sheet.payment.length; i++) {
-      if (sheet.payment[i].text) { line('', sheet.payment[i].label + ': ' + sheet.payment[i].value); } else { pair('', sheet.payment[i].label, sheet.payment[i].value); }
+      if (sheet.payment[i].text) { line('', labelled(sheet.payment[i])); } else { pair('', sheet.payment[i].label, sheet.payment[i].value); }
+    }
+    if (sheet.payTo) {
+      rule(false);
+      line('pp-center pp-bold', sheet.payTo);
     }
     rule(false);
     line('pp-center', sheet.thanks);
     line('pp-center', sheet.support);
     if (sheet.footer) { line('pp-center pp-italic', sheet.footer); }
     if (sheet.barcodeValue && window.NexaLiteBarcode) { box.appendChild(barcodeSvg(sheet.barcodeValue)); line('pp-center pp-digits', sheet.barcodeValue); }
+    line('pp-center pp-small', sheet.poweredBy);
   }
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1109,9 +1161,10 @@
   function barcodeSvg(digits) {
     var made = window.NexaLiteBarcode.barcodeBars(digits);
     var quiet = 10;
-    var root = svgNode('svg', { 'class': 'pp-barcode', viewBox: '0 0 ' + (made.modules + quiet * 2) + ' 60', width: String((made.modules + quiet * 2) * 2), height: '120', role: 'img', 'aria-label': 'Receipt barcode ' + digits });
+    // bars about a third shorter than before (as the apps since 2.1.6): still scans, and the receipt is shorter
+    var root = svgNode('svg', { 'class': 'pp-barcode', viewBox: '0 0 ' + (made.modules + quiet * 2) + ' 38', width: String((made.modules + quiet * 2) * 2), height: '76', role: 'img', 'aria-label': 'Receipt barcode ' + digits });
     for (var i = 0; i < made.bars.length; i++) {
-      root.appendChild(svgNode('rect', { x: String(made.bars[i].x + quiet), y: '0', width: String(made.bars[i].w), height: '60', fill: '#000' }));
+      root.appendChild(svgNode('rect', { x: String(made.bars[i].x + quiet), y: '0', width: String(made.bars[i].w), height: '38', fill: '#000' }));
     }
     return root;
   }
@@ -2118,12 +2171,17 @@
     say('report-message', '', '');
   }
   for (var modeIndex = 0; modeIndex < REPORT_MODES.length; modeIndex++) {
-    (function (mode) { el('rm-' + mode).onclick = function () { setReportMode(mode); }; }(REPORT_MODES[modeIndex]));
+    (function (mode) { el('rm-' + mode).onclick = function () { setReportMode(mode); viewReport(); }; }(REPORT_MODES[modeIndex]));
+  }
+  // The report shows as soon as a date, month or year is chosen - no View Report press (owner, 2026-12-19).
+  var REPORT_INPUTS = ['report-date', 'report-month', 'report-year', 'report-since', 'report-until'];
+  for (var inputIndex = 0; inputIndex < REPORT_INPUTS.length; inputIndex++) {
+    el(REPORT_INPUTS[inputIndex]).onchange = function () { viewReport(); };
   }
 
   function initReports() {
     // Who is signed in can change between visits: put the report modes right for them every time.
-    if (ui.reportsReady) { setReportMode(ui.reportMode); return; }
+    if (ui.reportsReady) { setReportMode(ui.reportMode); viewReport(); return; }
     ui.reportsReady = true;
     var now = new Date();
     var monthSelect = el('report-month');
@@ -2146,6 +2204,7 @@
     el('report-since').value = dayText(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6));
     el('report-until').value = dayText(now);
     setReportMode('day');
+    viewReport();
   }
 
   function readReportInput(mode) {
@@ -2290,19 +2349,23 @@
     box.appendChild(finish);
   }
 
-  el('report-view').onclick = function () {
+  var reportAsk = 0;
+  function viewReport() {
     var range = window.NexaLiteCore.reportRange(ui.reportMode, readReportInput(ui.reportMode));
     if (!range.ok) { say('report-message', 'warn', range.message); return; }
-    say('report-message', '', '');
-    setBusy('report-view', true, 'Loading...');
+    say('report-message', 'ok', 'Loading...');
+    // Only the latest choice's answer is shown, whichever comes back first.
+    var ask = ++reportAsk;
     core.loadReport(range, function (error, report) {
-      setBusy('report-view', false, 'View Report');
+      if (ask !== reportAsk) { return; }
+      say('report-message', '', '');
       if (!core.currentUser()) { return; }
       if (error) { say('report-message', error.code === 'offline' ? 'warn' : 'bad', error.message); return; }
       ui.report = report;
       renderReport(report);
     });
-  };
+  }
+  el('report-view').onclick = viewReport;
 
   /** Prints the report on the iPad's printer (AirPrint), as a plain page. */
   function printReport() {
@@ -3891,7 +3954,10 @@
       card.appendChild(table);
       row('Business name', info.name);
       row('Address', info.address || '-');
+      row('P.O. Box', info.poBox || '-');
       row('Phone', info.phone || '-');
+      row('Email', info.email || '-');
+      row('Customers pay to', info.payTo || '-');
       row('Receipt footer', info.footer || '-');
       row('Currency', info.currency);
       row('Paper width', info.paperWidthMm + ' mm');

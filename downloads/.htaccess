@@ -1,0 +1,2 @@
+# Old download files kept for apps that still look for them - never shown in search results (2026-12-13).
+Header set X-Robots-Tag "noindex, nofollow"

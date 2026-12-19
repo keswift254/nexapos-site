@@ -17,6 +17,24 @@ Options -Indexes
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Permissions-Policy "geolocation=(), microphone=()"
+    # (2026-12-13) No other site may frame these pages (the modern form of X-Frame-Options), no plugins/objects, and
+    # an injected <base> tag cannot point the page's links and scripts somewhere else. Nothing here limits which
+    # scripts or servers the pages use, so the website, web POS and Lite work exactly as before.
+    Header always set Content-Security-Policy "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+    Header always set X-Permitted-Cross-Domain-Policies "none"
     Header always unset X-Powered-By
     Header unset X-Powered-By
+</IfModule>
+
+# One address for search engines (2026-12-13): https://www.nexapos.cc/... and https://nexapos.cc/index.html send
+# visitors and Google to the same page at https://nexapos.cc/ (301 = moved for good), so the site is not counted twice.
+# The web POS (/app/) and the Lite till (/lite/) are NOT moved: a shop that opened them on www keeps its data, which
+# the browser keeps per address.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTP_HOST} ^www\.nexapos\.cc$ [NC]
+    RewriteCond %{REQUEST_URI} !^/(app|lite)(/|$)
+    RewriteRule ^(.*)$ https://nexapos.cc/$1 [R=301,L]
+    RewriteCond %{THE_REQUEST} \s/index\.html[\s?]
+    RewriteRule ^index\.html$ https://nexapos.cc/ [R=301,L]
 </IfModule>

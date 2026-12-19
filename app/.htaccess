@@ -1,1 +1,9 @@
 AddType application/wasm .wasm
+<FilesMatch "\.wasm$">
+Header set Cache-Control "no-store"
+</FilesMatch>
+<Files "nexapos_service_worker.js">
+Header set Cache-Control "no-cache, no-store, must-revalidate"
+</Files>
+# The web POS is a sign-in screen, not a page for Google: keep it (and its files) out of search results (2026-12-13).
+Header set X-Robots-Tag "noindex"

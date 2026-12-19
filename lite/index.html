@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="lite-build" content="2026-12-06.1">
+  <meta name="lite-build" content="2026-12-19.2">
   <title>NexaPOS Lite</title>
   <style>
     /* The look of the apps (Material 3, indigo): the exact colours of the app's own theme. */
@@ -225,6 +225,7 @@
     .paper .pp-reprint { text-align: center; font-weight: 700; border: 1px solid #000; padding: 2px 0; margin-bottom: 10px; }
     .paper .pp-barcode { display: block; margin: 14px auto 0; max-width: 100%; height: auto; }
     .paper .pp-digits { text-align: center; font-size: 12px; margin-top: 2px; }
+    .paper .pp-small { font-size: 11px; margin-top: 4px; }
     /* The sheet that is printed: not on screen; when printing, it is the only thing printed. Its width is the shop's paper width. */
     #print-receipt { display: none; }
     @page { margin: 8mm; }
@@ -235,6 +236,64 @@
       #print-receipt.paper { border: 0; border-radius: 0; padding: 0; margin: 0; font-size: 12px; max-width: none; }
       #print-receipt .pp-shop { font-size: 18px; }
       #print-receipt .pp-total { font-size: 16px; }
+    }
+    /* Glass sign-in (owner, 2026-12-13): the Connect and Log in screens on a flowing indigo background with a frosted
+       glass card, in the app's own colours so they match NexaPOS. Only these two screens - the till itself keeps its
+       plain look. Old iPads without frosted glass get a plain white card. */
+    #screen-setup, #screen-login { position: relative; z-index: 1; padding-bottom: 28px; }
+    #screen-setup:before, #screen-login:before { content: ""; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: -1; background: #EEF0FA url("/glass-bg-light.svg") center / cover no-repeat; }
+    #compat, #update-bar { position: relative; z-index: 2; }
+    #screen-setup:not(.hidden) ~ p.muted, #screen-login:not(.hidden) ~ p.muted { position: relative; z-index: 2; }
+    #screen-setup h1, #screen-login h1 { color: #515B92; color: var(--primary); font-weight: 500; margin-top: 18px; }
+    #screen-setup .card, #screen-login .card { position: relative; background: #FFFFFF; border: 1px solid #FFFFFF; border-radius: 6px; padding: 26px 24px 24px; margin: 18px 0; box-shadow: 0 24px 48px -24px rgba(57,67,121,.45), inset 0 1px 0 #FFFFFF;
+      -webkit-clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); }
+    @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+      #screen-setup .card, #screen-login .card { background: rgba(255,255,255,.62); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); }
+    }
+    #screen-setup .card:before, #screen-login .card:before, #screen-setup .card:after, #screen-login .card:after { content: ""; position: absolute; width: 31px; height: 1px; background: #515B92; background: var(--primary); opacity: .7; }
+    #screen-setup .card:before, #screen-login .card:before { top: 22px; left: 0; -webkit-transform-origin: 0 0; transform-origin: 0 0; -webkit-transform: rotate(-45deg); transform: rotate(-45deg); }
+    #screen-setup .card:after, #screen-login .card:after { right: 0; bottom: 22px; -webkit-transform-origin: 100% 100%; transform-origin: 100% 100%; -webkit-transform: rotate(-45deg); transform: rotate(-45deg); }
+    #screen-setup h2, #screen-login h2 { font-size: 24px; line-height: 30px; font-weight: 500; margin: 0 0 6px; }
+    #screen-setup input, #screen-login input { background: rgba(255,255,255,.75); border-radius: 10px; }
+    #join-button, #login-button { width: 100%; min-height: 50px; margin: 18px 0 0; font-size: 16px; box-shadow: 0 12px 26px -12px rgba(81,91,146,.75); }
+    #join-button:after, #login-button:after { content: "\00a0\00a0\2192"; }
+    #screen-setup button.secondary, #screen-login button.secondary { margin: 8px 8px 0 0; }
+    /* Glass till (owner, 2026-12-19: "design our system across all release to be like that"): the whole till on the soft
+       indigo background, with see-through frosted cards, like the apps' 2.1.12 look and the sign-in screens above. No
+       blur (the old iPads this runs on are slow with it); the receipt paper, sheets and chat stay solid to read easily. */
+    html { background: #EEF0FA; }
+    html body { background: transparent; }
+    body:before { content: ""; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: -1; background: #EEF0FA url("/glass-bg-light.svg") center / cover no-repeat; }
+    .card { background: rgba(255,255,255,.62); border: 1px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 10px 30px -18px rgba(57,67,121,.45); }
+    #screen-setup .card, #screen-login .card { border-radius: 6px; }
+    .ticket, .countdown .tile { background: rgba(255,255,255,.55); border: 1px solid rgba(255,255,255,.85); }
+    .ticket.waiting { background: rgba(224,225,249,.85); }
+    .ticket.on { background: #DEE0FF; }
+    input, select, .composer textarea { background-color: rgba(255,255,255,.75); border-radius: 12px; }
+    .seg button { background: rgba(255,255,255,.45); }
+    .seg button.on { background: #E0E1F9; }
+    button.secondary { background: rgba(224,225,249,.9); border: 1px solid rgba(81,91,146,.22); }
+    button, a.btn { border-radius: 14px; }
+    button.icon, button.eye, .composer button.round, .thumbs .thumb button { border-radius: 50%; }
+    button.small { border-radius: 12px; }
+    button.big, a.btn { border-radius: 16px; }
+    .seg button { border-radius: 10px; }
+    .chat { background: rgba(255,255,255,.92); }
+    .updatebar { background: rgba(222,224,255,.95); }
+    /* A cart line that just got one more (owner, 2026-12-19), marked for a moment */
+    tr.flashline td { background: #DEE0FF; }
+    @media print { body:before { display: none; } }
+    /* New Sale on one screen, like the apps (2026-12-19.2): side by side on a wide screen, items above the cart on a narrow one */
+    .page.salewide { max-width: 1240px; }
+    .stock-ok { color: #1B6B2F; font-weight: 600; }
+    .stock-low { color: #BA1A1A; font-weight: 600; }
+    .badge.incart { background: #DEE0FF; color: #1A237E; margin-left: 8px; }
+    #held-button-pick { display: none !important; }
+    @media (min-width: 900px) {
+      #sale-split { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
+      #sale-split > #view-pick { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; margin-right: 14px; }
+      #sale-split > #view-cart { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; }
+      #view-cart-button { display: none; }
     }
   </style>
 </head>
@@ -374,7 +433,9 @@
           </div>
         </div>
         <div id="sell-form">
-          <!-- Step 1, like the app's New Sale screen: pick products -->
+          <!-- Like the app's New Sale screen (owner, 2026-12-19): the items and the cart on one screen - side by side
+               on a wide screen, the items above the cart on a narrow one -->
+          <div id="sale-split">
           <div id="view-pick">
             <div class="card">
               <input id="sell-search" type="text" placeholder="Search products, or scan a barcode..." autocapitalize="none" autocorrect="off" autocomplete="off">
@@ -384,14 +445,14 @@
               <p class="muted" id="sell-picker-note"></p>
             </div>
             <div id="pick-message"></div>
-            <button id="view-cart-button" class="big" type="button">View cart</button>
+            <button id="view-cart-button" class="big" type="button">Go to the cart</button>
             <button id="held-button-pick" class="secondary wide hidden" type="button">Held sales</button>
           </div>
 
-          <!-- Step 2, like the app's Cart & Checkout screen -->
-          <div id="view-cart" class="hidden">
+          <!-- The cart and checkout -->
+          <div id="view-cart">
             <div>
-              <button id="back-to-products" class="secondary small" type="button" style="margin:0 6px 6px 0">&lsaquo; Add more items</button>
+              <button id="back-to-products" class="secondary small hidden" type="button" style="margin:0 6px 6px 0">&lsaquo; Add more items</button>
               <button id="held-button-cart" class="secondary small hidden" type="button" style="margin:0 0 6px">Held sales</button>
             </div>
             <div class="card">
@@ -446,6 +507,8 @@
             </div>
           </div>
 
+          </div>
+
           <!-- Held sales, like the app's: sales set aside to serve someone else first -->
           <div id="view-held" class="hidden">
             <button id="held-back" class="secondary small" type="button" style="margin:0 0 6px">&lsaquo; Back to the sale</button>
@@ -491,7 +554,7 @@
           <div id="rf-month" class="hidden"><div class="row2"><div><label for="report-month">Month</label><select id="report-month"></select></div><div><label for="report-year">Year</label><select id="report-year"></select></div></div></div>
           <div id="rf-range" class="hidden"><div class="row2"><div><label for="report-since">From</label><input id="report-since" type="date"></div><div><label for="report-until">To</label><input id="report-until" type="date"></div></div></div>
           <div id="report-message"></div>
-          <button id="report-view" class="big" type="button">View Report</button>
+          <button id="report-view" class="big hidden" type="button">View Report</button>
         </div>
         <div id="report-result"></div>
       </div>
@@ -648,7 +711,7 @@
   <script src="qrcode.js?v=1"></script>
   <script src="lite-sale.js?v=7"></script>
   <script src="lite-barcode.js?v=1"></script>
-  <script src="lite-core.js?v=24"></script>
-  <script src="lite.js?v=30"></script>
+  <script src="lite-core.js?v=25"></script>
+  <script src="lite.js?v=33"></script>
 </body>
 </html>

@@ -867,14 +867,14 @@ test('the REFUND receipt: title, who, which sale, why, what went back, how it wa
         assert.strictEqual(sheet.title, 'REFUND');
         var meta = {};
         sheet.meta.forEach(function (m) { meta[m.label] = m.value; });
-        assert.strictEqual(meta['Refunded by'], 'Owner');
+        assert.ok(/ \| Refunded by Owner$/.test(meta['']), 'date and who refunded on one line: ' + meta['']);
         assert.strictEqual(meta['Refund of'], 'AAAAAA-20261116080000-ABCD');
         assert.strictEqual(meta.Reason, 'Bottle cracked');
         assert.strictEqual(meta.Customer, 'Mama Njeri');
         assert.strictEqual(meta['Receipt #'], result.receipt.saleNumber);
         assert.deepStrictEqual(sheet.lines, [{ name: 'Soda', quantity: 2, unit: 'KES 60.00', total: 'KES 120.00' }]);
         assert.deepStrictEqual(sheet.totals.map(function (x) { return x.label + '=' + x.value; }), ['Subtotal=KES 120.00', 'Discount=KES 12.00', 'TOTAL REFUNDED=KES 108.00']);
-        assert.deepStrictEqual(sheet.payment.map(function (x) { return x.label + '=' + x.value; }), ['Paid back via=M-Pesa (Manual)', 'Status=REFUNDED']);
+        assert.deepStrictEqual(sheet.payment.map(function (x) { return x.label + '=' + x.value; }), ['Paid back=M-Pesa'], 'no "(Manual)", no status line (as the apps since 2.1.6)');
         assert.strictEqual(sheet.reprint, false);
         assert.strictEqual(t.core.receiptSheet(result.receipt, true).reprint, true);
         done();
@@ -890,7 +890,7 @@ test('the REFUND receipt of a split sale says how much was cash and how much M-P
       t.core.refundSale(ask(source, 5), function (result) {
         assert.ok(result.ok);
         var sheet = t.core.receiptSheet(result.receipt, false);
-        assert.deepStrictEqual(sheet.payment.map(function (x) { return x.label + '=' + x.value; }), ['Paid back via=M-Pesa', 'Cash back=KES 100.00', 'M-Pesa back=KES 200.00', 'Status=REFUNDED']);
+        assert.deepStrictEqual(sheet.payment.map(function (x) { return x.label + '=' + x.value; }), ['Paid back=M-Pesa', 'Cash back=KES 100.00', 'M-Pesa back=KES 200.00']);
         done();
       });
     });
