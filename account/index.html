@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#4f46e5">
+<title>My account | NexaPOS</title>
+<link rel="stylesheet" href="/store.css?v=1">
+<link rel="stylesheet" href="/glass.css">
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="NexaPOS home"><span class="dot"></span> NexaPOS</a>
+    <nav class="site" aria-label="Main navigation">
+      <a href="/" class="hide-small">Home</a>
+      <a href="/shop/">Shop</a>
+      <a href="/account/" class="on">My account</a>
+      <a href="/shop/#/cart" class="cart-link" aria-label="Cart">Cart <span class="count" data-cart-count hidden>0</span></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap" id="view" aria-live="polite"></div>
+</main>
+
+<footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
+
+<script src="/store.js?v=1"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.NexaShop, el = S.el;
+  var view = document.getElementById('view');
+  var params = new URLSearchParams(window.location.search);
+  var banner = null;      // a note shown once at the top (order placed, payment back from Paystack)
+  var tab = 'orders';
+  var me = null;
+
+  function clear() { while (view.firstChild) view.removeChild(view.firstChild); }
+
+  function start() {
+    clear();
+    if (!S.token()) { signedOut(); return; }
+    S.api('store_me', { auth: true }).then(function (r) {
+      if (r.status === 401 || !r.data.success) { if (r.status === 0) { offline(); return; } signedOut(); return; }
+      me = r.data.customer;
+      afterReturn().then(draw);
+    });
+  }
+
+  function offline() {
+    clear();
+    view.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'No connection. Check your internet and try again.' }), el('button', { class: 'btn', type: 'button', text: 'Try again', onclick: start })]));
+  }
+
+  function signedOut() {
+    clear();
+    view.appendChild(el('h1', { text: 'My account' }));
+    view.appendChild(el('p', { class: 'soft', text: 'Follow your shop orders, pay for them and review what was delivered.' }));
+    view.appendChild(S.signInBox(function () { start(); }));
+  }
+
+  /** Back from Paystack (?paid=NUMBER) or from the shop (?placed=NUMBER): check the payment and say how it went. */
+  function afterReturn() {
+    var paid = params.get('paid'), placed = params.get('placed');
+    if (paid || placed) history.replaceState(null, '', '/account/');
+    if (placed) { banner = { kind: 'ok', text: 'Thank you - your order request ' + placed + ' was sent. We will confirm it and send the payment details here and by email.' }; return Promise.resolve(); }
+    if (!paid) return Promise.resolve();
+    banner = { kind: 'info', text: 'Checking your payment...' };
+    return S.api('store_check_order', { auth: true, body: { number: paid } }).then(function (r) {
+      var o = r.data.order;
+      if (o && ['paid', 'processing', 'shipped', 'delivered'].indexOf(o.status) !== -1) banner = { kind: 'ok', text: 'Payment received for order ' + o.number + '. Thank you! We will let you know when it is on the way.' };
+      else if (o) banner = { kind: 'warn', text: 'Paystack has not confirmed the payment for ' + o.number + ' yet. If you paid, it shows here within a few minutes - tap "Check payment" on the order.' };
+      else banner = null;
+    });
+  }
+
+  function draw() {
+    clear();
+    view.appendChild(el('div', { class: 'row', style: 'justify-content:space-between' }, [
+      el('div', {}, [el('h1', { text: 'My account' }), el('p', { class: 'soft', style: 'margin:0', text: me.email })]),
+      el('button', { class: 'btn small', type: 'button', text: 'Sign out', onclick: function () { S.api('store_sign_out', { auth: true, body: {} }).then(function () { S.setToken(null); banner = null; start(); }); } })
+    ]));
+    if (banner) view.appendChild(el('p', { class: 'note ' + banner.kind, style: 'margin-top:14px', text: banner.text }));
+    var tabs = el('div', { class: 'tabs', role: 'tablist' });
+    var body = el('div', {});
+    [['orders', 'Orders'], ['reviews', 'Reviews'], ['details', 'My details']].forEach(function (t) {
+      tabs.appendChild(el('button', { type: 'button', role: 'tab', class: tab === t[0] ? 'on' : '', 'aria-selected': tab === t[0] ? 'true' : 'false', text: t[1], onclick: function () { tab = t[0]; banner = null; draw(); } }));
+    });
+    view.appendChild(tabs);
+    view.appendChild(body);
+    if (tab === 'orders') orders(body); else if (tab === 'reviews') reviews(body); else details(body);
+  }
+
+  function problemIn(box, r) {
+    if (r.status === 401) { signedOut(); return; }
+    box.appendChild(el('p', { class: 'note err', text: r.data.message || 'That did not work. Try again.' }));
+  }
+
+  // ---- orders -------------------------------------------------------------------------------------------------------
+  function orders(box) {
+    box.appendChild(el('p', { class: 'soft', text: 'Loading your orders...' }));
+    S.api('store_my_orders', { auth: true }).then(function (r) {
+      while (box.firstChild) box.removeChild(box.firstChild);
+      if (!r.data.success) { problemIn(box, r); return; }
+      if (r.data.orders.length === 0) { box.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'No orders yet.' }), el('a', { class: 'btn primary', href: '/shop/', text: 'Go to the shop' })])); return; }
+      r.data.orders.forEach(function (o) { box.appendChild(orderCard(o)); });
+    });
+  }
+
+  function orderCard(o) {
+    var card = el('article', { class: 'card order' });
+    var message = el('p', { class: 'msg', role: 'status' });
+    function act(action, busyText, after) {
+      return function (e) {
+        var button = e.currentTarget; button.disabled = true; message.className = 'msg'; message.textContent = busyText;
+        S.api(action, { auth: true, body: { number: o.number } }).then(function (r) {
+          button.disabled = false;
+          if (r.status === 401) { signedOut(); return; }
+          if (!r.data.success) { message.className = 'msg err'; message.textContent = r.data.message || 'That did not work.'; return; }
+          after(r.data);
+        });
+      };
+    }
+    var buttons = el('div', { class: 'row', style: 'margin-top:12px' }, [
+      o.can_pay_online ? el('button', { class: 'btn primary small', type: 'button', text: 'Pay now with Paystack', onclick: act('store_pay_order', 'Opening the payment page...', function (d) {
+        if (d.authorization_url && /^https:\/\//.test(d.authorization_url)) window.location.href = d.authorization_url;
+      }) }) : null,
+      o.status === 'pending_payment' ? el('button', { class: 'btn small', type: 'button', text: 'Check payment', onclick: act('store_check_order', 'Checking...', function (d) {
+        if (d.order.status === o.status) { message.className = 'msg'; message.textContent = 'No payment has come through yet.'; } else { draw(); }
+      }) }) : null,
+      el('button', { class: 'btn small', type: 'button', text: '💬 Chat about this order', onclick: function () {
+        if (window.NexaposChat && window.NexaposChat.ask) window.NexaposChat.ask('Hello, about my order ' + o.number + ' (' + S.money(o.total_cents) + '): ');
+      } }),
+      o.can_cancel ? el('button', { class: 'btn small danger', type: 'button', text: 'Cancel order', onclick: function (e) {
+        if (!window.confirm('Cancel order ' + o.number + '?')) return;
+        act('store_cancel_order', 'Cancelling...', function () { draw(); })(e);
+      } }) : null
+    ]);
+    card.appendChild(el('div', { class: 'order-head' }, [
+      el('h2', { style: 'margin:0', text: 'Order ' + o.number }),
+      el('span', { class: 'status ' + o.status, text: o.status_words })
+    ]));
+    card.appendChild(el('p', { class: 'soft small', style: 'margin:4px 0 10px', text: 'Placed ' + S.when(o.created_at) + ' · ' + (o.payment === 'paystack' ? 'Paystack' : 'Order request') }));
+    if (o.status === 'requested') card.appendChild(el('p', { class: 'note info', text: 'We are checking your order. The payment details will show here and arrive by email once we confirm it.' }));
+    if (o.payment_details && o.status === 'awaiting_payment') {
+      card.appendChild(el('div', { class: 'paybox' }, [el('strong', { text: 'How to pay' }), document.createElement('br'), o.payment_details]));
+    }
+    o.items.forEach(function (i) {
+      card.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
+        el('span', { text: i.quantity + ' × ' + i.name }), el('span', { text: S.money(i.line_total_cents) })
+      ]));
+    });
+    card.appendChild(el('div', { class: 'total' }, [el('span', { text: 'Total' }), el('span', { text: S.money(o.total_cents) })]));
+    var d = o.delivery;
+    card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town + (d.notes ? ' · ' + d.notes : '') }));
+    var history = el('ol', { class: 'history' });
+    o.history.slice().reverse().forEach(function (h) {
+      history.appendChild(el('li', {}, [
+        el('strong', { text: h.status_words }), ' ', el('span', { class: 'soft', text: S.when(h.at) }),
+        h.note ? el('span', { class: 'note-text', text: h.note }) : null
+      ]));
+    });
+    card.appendChild(el('details', {}, [el('summary', { text: 'Order updates (' + o.history.length + ')' }), history]));
+    card.appendChild(buttons);
+    card.appendChild(message);
+    return card;
+  }
+
+  // ---- reviews ------------------------------------------------------------------------------------------------------
+  function reviews(box) {
+    S.api('store_my_orders', { auth: true }).then(function (r) {
+      if (!r.data.success) { problemIn(box, r); return; }
+      if (r.data.reviewable.length === 0) { box.appendChild(el('p', { class: 'empty', text: 'Once an order has been delivered you can review its items here.' })); return; }
+      r.data.reviewable.forEach(function (item) { box.appendChild(reviewCard(item)); });
+    });
+  }
+
+  function reviewCard(item) {
+    var rating = item.rating || 0;
+    var stars = el('div', { class: 'star-pick', role: 'radiogroup', 'aria-label': 'Stars for ' + item.name });
+    function drawStars() {
+      while (stars.firstChild) stars.removeChild(stars.firstChild);
+      for (var n = 1; n <= 5; n++) {
+        (function (n) {
+          stars.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': rating === n ? 'true' : 'false', 'aria-label': n + (n === 1 ? ' star' : ' stars'), text: n <= rating ? '★' : '☆', onclick: function () { rating = n; drawStars(); } }));
+        })(n);
+      }
+    }
+    drawStars();
+    var text = el('textarea', { maxlength: '1000', rows: '3', placeholder: 'What did you think? (optional)', 'aria-label': 'Your review of ' + item.name });
+    text.value = item.body || '';
+    var message = el('p', { class: 'msg', role: 'status' });
+    var save = el('button', { class: 'btn primary small', type: 'button', text: item.rating ? 'Update review' : 'Post review', onclick: function () {
+      if (!rating) { message.className = 'msg err'; message.textContent = 'Choose 1 to 5 stars.'; return; }
+      save.disabled = true;
+      S.api('store_save_review', { auth: true, body: { product_id: item.product_id, rating: rating, body: text.value } }).then(function (r) {
+        save.disabled = false;
+        if (r.status === 401) { signedOut(); return; }
+        message.className = 'msg ' + (r.data.success ? 'ok' : 'err');
+        message.textContent = r.data.success ? 'Thank you for your review.' : (r.data.message || 'It could not be saved.');
+        if (r.data.success) { item.rating = rating; save.textContent = 'Update review'; }
+      });
+    } });
+    return el('div', { class: 'card order' }, [
+      el('h3', {}, [el('a', { href: '/shop/#/p/' + item.product_id, text: item.name })]),
+      item.hidden ? el('p', { class: 'note warn', text: 'Your review of this item is not shown in the shop.' }) : null,
+      stars, text, el('div', { class: 'row', style: 'margin-top:10px' }, [save]), message
+    ]);
+  }
+
+  // ---- details ------------------------------------------------------------------------------------------------------
+  function details(box) {
+    var fields = [['name', 'Name', 'name', 'text'], ['phone', 'Phone', 'tel', 'tel'], ['address', 'Delivery address', 'street-address', 'text'], ['town', 'Town', 'address-level2', 'text']];
+    var inputs = {};
+    var message = el('p', { class: 'msg', role: 'status' });
+    var form = el('form', { class: 'card', style: 'max-width:520px' }, [el('p', { class: 'soft small', text: 'Used to fill in the delivery form when you order.' })]);
+    fields.forEach(function (f) {
+      inputs[f[0]] = el('input', { id: 'me-' + f[0], type: f[3], autocomplete: f[2], value: me[f[0]] || '', maxlength: f[0] === 'address' ? '300' : '120' });
+      form.appendChild(el('label', { for: 'me-' + f[0], text: f[1] }));
+      form.appendChild(inputs[f[0]]);
+    });
+    var save = el('button', { class: 'btn primary', type: 'submit', text: 'Save', style: 'margin-top:16px' });
+    form.appendChild(save);
+    form.appendChild(message);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      save.disabled = true;
+      var body = {};
+      Object.keys(inputs).forEach(function (k) { body[k] = inputs[k].value; });
+      S.api('store_update_me', { auth: true, body: body }).then(function (r) {
+        save.disabled = false;
+        if (r.status === 401) { signedOut(); return; }
+        message.className = 'msg ' + (r.data.success ? 'ok' : 'err');
+        message.textContent = r.data.success ? 'Saved.' : (r.data.message || 'It could not be saved.');
+        if (r.data.success) me = r.data.customer;
+      });
+    });
+    box.appendChild(form);
+  }
+
+  start();
+})();
+</script>
+<script src="/chat.js?v=6" defer></script>
+</body>
+</html>

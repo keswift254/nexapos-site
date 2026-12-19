@@ -286,6 +286,10 @@
      accessibility setting) or a narrower device pushed them into a
      real overlap. Stacking removes the horizontal squeeze entirely
      instead of chasing an exact-fit width. */
+  @media (max-width: 600px) {
+    nav.site a { margin-left: 14px; }
+    nav.site a[href="#features"] { display: none; }
+  }
   @media (max-width: 480px) {
     .panel-card { padding: 28px 20px; }
     .download-row { flex-direction: column; align-items: stretch; gap: 14px; }
@@ -329,6 +333,8 @@
     <nav class="site">
       <a href="#features">Features</a>
       <a href="#get-started">Get started</a>
+      <a href="/shop/">Shop</a>
+      <a href="/account/">My account</a>
     </nav>
   </div>
 </header>
