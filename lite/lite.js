@@ -353,7 +353,10 @@
         }
         ui.cart[i].qty += 1;
         say('pick-message', '', '');
+        // As in the app (owner, 2026-12-19): one more on its line, and the line is shown and marked for a moment.
+        ui.flashId = product.id;
         renderCart();
+        ui.flashId = null;
         return;
       }
     }
@@ -414,6 +417,16 @@
   el('view-cart-button').onclick = function () { showView('cart'); };
   el('back-to-products').onclick = function () { showView('pick'); };
 
+  /** Marks a cart line for a moment and brings it into sight if it is off the screen. */
+  function flashRow(row) {
+    row.className = 'flashline';
+    window.setTimeout(function () {
+      var box = row.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > (window.innerHeight || document.documentElement.clientHeight)) { row.scrollIntoView(false); }
+    }, 0);
+    window.setTimeout(function () { row.className = ''; }, 1500);
+  }
+
   function renderCart() {
     var t = totals();
     var body = el('cart-lines');
@@ -450,6 +463,7 @@
         controls.appendChild(plus);
         row.appendChild(controls);
         row.appendChild(make('td', 'num', core.formatCents(line.total)));
+        if (ui.flashId && line.item.productId === ui.flashId) { flashRow(row); }
         var remove = make('td', 'num');
         var x = make('button', 'small secondary', '\u00d7');
         x.type = 'button';
@@ -2123,12 +2137,17 @@
     say('report-message', '', '');
   }
   for (var modeIndex = 0; modeIndex < REPORT_MODES.length; modeIndex++) {
-    (function (mode) { el('rm-' + mode).onclick = function () { setReportMode(mode); }; }(REPORT_MODES[modeIndex]));
+    (function (mode) { el('rm-' + mode).onclick = function () { setReportMode(mode); viewReport(); }; }(REPORT_MODES[modeIndex]));
+  }
+  // The report shows as soon as a date, month or year is chosen - no View Report press (owner, 2026-12-19).
+  var REPORT_INPUTS = ['report-date', 'report-month', 'report-year', 'report-since', 'report-until'];
+  for (var inputIndex = 0; inputIndex < REPORT_INPUTS.length; inputIndex++) {
+    el(REPORT_INPUTS[inputIndex]).onchange = function () { viewReport(); };
   }
 
   function initReports() {
     // Who is signed in can change between visits: put the report modes right for them every time.
-    if (ui.reportsReady) { setReportMode(ui.reportMode); return; }
+    if (ui.reportsReady) { setReportMode(ui.reportMode); viewReport(); return; }
     ui.reportsReady = true;
     var now = new Date();
     var monthSelect = el('report-month');
@@ -2151,6 +2170,7 @@
     el('report-since').value = dayText(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6));
     el('report-until').value = dayText(now);
     setReportMode('day');
+    viewReport();
   }
 
   function readReportInput(mode) {
@@ -2295,19 +2315,23 @@
     box.appendChild(finish);
   }
 
-  el('report-view').onclick = function () {
+  var reportAsk = 0;
+  function viewReport() {
     var range = window.NexaLiteCore.reportRange(ui.reportMode, readReportInput(ui.reportMode));
     if (!range.ok) { say('report-message', 'warn', range.message); return; }
-    say('report-message', '', '');
-    setBusy('report-view', true, 'Loading...');
+    say('report-message', 'ok', 'Loading...');
+    // Only the latest choice's answer is shown, whichever comes back first.
+    var ask = ++reportAsk;
     core.loadReport(range, function (error, report) {
-      setBusy('report-view', false, 'View Report');
+      if (ask !== reportAsk) { return; }
+      say('report-message', '', '');
       if (!core.currentUser()) { return; }
       if (error) { say('report-message', error.code === 'offline' ? 'warn' : 'bad', error.message); return; }
       ui.report = report;
       renderReport(report);
     });
-  };
+  }
+  el('report-view').onclick = viewReport;
 
   /** Prints the report on the iPad's printer (AirPrint), as a plain page. */
   function printReport() {
