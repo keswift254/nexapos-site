@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>My account | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=3">
+<link rel="stylesheet" href="/store.css?v=4">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=3"></script>
+<script src="/store.js?v=4"></script>
 <script>
 (function () {
   'use strict';
@@ -70,8 +70,14 @@
 
   /** Back from Paystack (?paid=NUMBER) or from the shop (?placed=NUMBER): check the payment and say how it went. */
   function afterReturn() {
-    var paid = params.get('paid'), placed = params.get('placed');
-    if (paid || placed) history.replaceState(null, '', '/account/');
+    var paid = params.get('paid'), placed = params.get('placed'), prompted = params.get('prompted');
+    if (paid || placed || prompted) history.replaceState(null, '', '/account/');
+    if (prompted) {
+      banner = params.get('sent') === '1'
+        ? { kind: 'info', text: 'Check your phone: enter your M-Pesa PIN to pay for order ' + prompted + '. This page shows the payment as soon as it comes through.' }
+        : { kind: 'warn', text: 'Your order ' + prompted + ' is saved, but the M-Pesa prompt could not be sent just now. Tap "Send the M-Pesa prompt" on the order to try again.' };
+      return Promise.resolve();
+    }
     if (placed) { banner = { kind: 'ok', text: 'Thank you - your order request ' + placed + ' was sent. We will confirm it and send the payment details here and by email.' }; return Promise.resolve(); }
     if (!paid) return Promise.resolve();
     banner = { kind: 'info', text: 'Checking your payment...' };
@@ -114,8 +120,31 @@
       if (!r.data.success) { problemIn(box, r); return; }
       if (r.data.orders.length === 0) { box.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'No orders yet.' }), el('a', { class: 'btn primary', href: '/shop/', text: 'Go to the shop' })])); return; }
       r.data.orders.forEach(function (o) { box.appendChild(orderCard(o)); });
-      watchPayments(r.data.orders, 0);
+      if (!watchPrompts(r.data.orders, 0)) watchPayments(r.data.orders, 0);
     });
+  }
+
+  /** While an M-Pesa PIN prompt waits on the customer's phone, ask every 4 seconds (2 minutes at most). */
+  function watchPrompts(list, round) {
+    var waiting = list.filter(function (o) { return o.mpesa_prompt && o.mpesa_prompt.status === 'waiting' && ['pending_payment', 'awaiting_payment'].indexOf(o.status) !== -1; });
+    if (waiting.length === 0 || round >= 30) return false;
+    watch = setTimeout(function () {
+      if (document.hidden) { watchPrompts(list, round + 1); return; }
+      S.api('store_check_order', { auth: true, body: { number: waiting[0].number } }).then(function (r) {
+        if (!r.data.success || tab !== 'orders') return;
+        var o = r.data.order;
+        if (['pending_payment', 'awaiting_payment'].indexOf(o.status) === -1) {
+          banner = { kind: 'ok', text: 'Payment received for order ' + o.number + '. Thank you! Your receipt is on the order and in your email.' };
+          draw();
+        } else if (o.mpesa_prompt && o.mpesa_prompt.status !== 'waiting') {
+          banner = { kind: 'warn', text: o.mpesa_prompt.message };
+          draw();
+        } else {
+          watchPrompts(list, round + 1);
+        }
+      });
+    }, 4000);
+    return true;
   }
 
   /** While an order waits for an M-Pesa payment, look again every 20 seconds (10 minutes at most, only while the page is seen). */
@@ -204,7 +233,7 @@
       el('h2', { style: 'margin:0', text: 'Order ' + o.number }),
       el('span', { class: 'status ' + o.status, text: o.status_words })
     ]));
-    card.appendChild(el('p', { class: 'soft small', style: 'margin:4px 0 10px', text: 'Placed ' + S.when(o.created_at) + ' · ' + (o.payment === 'paystack' ? 'Paystack' : 'Order request') }));
+    card.appendChild(el('p', { class: 'soft small', style: 'margin:4px 0 10px', text: 'Placed ' + S.when(o.created_at) + ' · ' + (o.payment === 'paystack' ? 'Paystack' : o.payment === 'mpesa' ? 'M-Pesa' : 'Order request') }));
     if (o.status !== 'cancelled') card.appendChild(tracker(o));
     var active = ['delivered', 'cancelled'].indexOf(o.status) === -1;
     if (o.eta_date && active) {
@@ -222,6 +251,7 @@
     if (o.payment_details && o.status === 'awaiting_payment') {
       card.appendChild(el('div', { class: 'paybox' }, [el('strong', { text: 'How to pay' }), document.createElement('br'), o.payment_details]));
     }
+    if (o.can_prompt_mpesa) card.appendChild(promptBox(o));
     if (o.can_pay_mpesa) card.appendChild(mpesaBox(o));
     o.items.forEach(function (i) {
       card.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
@@ -265,6 +295,31 @@
       ]));
     });
     return list;
+  }
+
+  /** "Pay with M-Pesa": the PIN prompt on the customer's phone (Safaricom Daraja). */
+  function promptBox(o) {
+    var last = o.mpesa_prompt;
+    var phone = el('input', { type: 'tel', autocomplete: 'tel', maxlength: '20', value: o.delivery.phone, 'aria-label': 'M-Pesa number to pay from' });
+    var message = el('p', { class: 'msg', role: 'status' });
+    var waiting = last && last.status === 'waiting';
+    var button = el('button', { class: 'btn primary small', type: 'button', text: waiting ? 'Send the prompt again' : 'Send the M-Pesa prompt', onclick: function () {
+      button.disabled = true; message.className = 'msg'; message.textContent = 'Sending the M-Pesa prompt to your phone...';
+      S.api('store_mpesa_prompt', { auth: true, body: { number: o.number, phone: phone.value } }).then(function (r) {
+        button.disabled = false;
+        if (r.status === 401) { signedOut(); return; }
+        if (!r.data.success) { message.className = 'msg err'; message.textContent = r.data.message || 'The prompt could not be sent. Try again.'; return; }
+        banner = { kind: 'info', text: r.data.message + ' This page shows the payment as soon as it comes through.' };
+        draw();
+      });
+    } });
+    return el('div', { class: 'mpesa-box' }, [
+      el('strong', { text: 'Pay ' + S.money(Math.ceil(o.total_cents / 100) * 100) + ' with M-Pesa' }),
+      last ? el('p', { class: 'small ' + (last.status === 'failed' ? 'warn-text' : ''), style: 'margin:4px 0 8px', text: last.message + (last.status === 'waiting' ? ' (sent to ' + last.phone + ')' : '') })
+        : el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and the order is paid.' }),
+      el('label', { class: 'small', text: 'M-Pesa number' }), phone,
+      el('div', { class: 'row', style: 'margin-top:8px' }, [button]), message
+    ]);
   }
 
   /** Paid with M-Pesa: usually seen by itself within a minute; if not, the customer pastes the message M-Pesa sent them. */
