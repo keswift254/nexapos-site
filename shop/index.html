@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=5">
+<link rel="stylesheet" href="/store.css?v=6">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -33,7 +33,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=5"></script>
+<script src="/store.js?v=6"></script>
 <script>
 (function () {
   'use strict';
@@ -159,6 +159,7 @@
             el('div', { class: 'body' }, [
               el('span', { class: 'name', text: p.name }),
               el('span', { class: 'price', text: S.hasOptions(p) && S.lowestPrice(p) !== p.price_cents ? 'From ' + S.money(S.lowestPrice(p)) : S.money(S.lowestPrice(p)) }),
+              el('span', { class: 'ship-note', text: 'Shipping included' }),
               p.reviews ? el('span', { class: 'rating', title: p.rating + ' out of 5', text: S.stars(p.rating) + ' (' + p.reviews + ')' }) : null,
               stockTag(p)
             ])
@@ -254,19 +255,29 @@
         ]),
         added
       ]);
+      var descText = el('div', { class: 'description clamp', text: p.description || '' });
+      var moreBtn = el('button', { class: 'link-btn', type: 'button', hidden: true, text: 'Read more', onclick: function () {
+        var open = descText.classList.toggle('open');
+        moreBtn.textContent = open ? 'Show less' : 'Read more';
+      } });
+      var description = p.description ? el('div', { class: 'desc-box' }, [el('h2', { class: 'desc-title', text: 'Description' }), descText, moreBtn]) : null;
       view.appendChild(el('a', { class: 'back', href: '#/', text: '← Back to the shop' }));
       view.appendChild(el('div', { class: 'detail' }, [
         el('div', { class: 'gallery' }, [main, p.images.length > 1 ? thumbs : null]),
         el('div', { class: 'card' }, [
           el('h1', { text: p.name }),
           priceText,
+          el('p', { class: 'ship-note', text: 'The price includes shipping: you pay nothing more for delivery.' }),
           p.reviews ? el('div', { class: 'rating', text: S.stars(p.rating) + ' ' + p.rating + ' (' + p.reviews + (p.reviews === 1 ? ' review)' : ' reviews)') }) : null,
           stockTag(p),
-          el('div', { class: 'description', text: p.description || '' }),
           buy,
-          el('p', {}, [el('button', { class: 'btn', type: 'button', text: '💬 Ask about this', onclick: function () { askAbout(p); } })])
+          el('p', {}, [el('button', { class: 'btn', type: 'button', text: '💬 Ask about this', onclick: function () { askAbout(p); } })]),
+          description
         ])
       ]));
+      // a long description is folded under the buttons, so the choices and "Add to cart" never need scrolling to
+      if (descText.scrollHeight > descText.clientHeight + 4) { descText.classList.add('folded'); moreBtn.hidden = false; }
+      else descText.classList.remove('clamp');
       var reviews = el('section', { class: 'reviews card' }, [el('h2', { text: 'Reviews' })]);
       if (p.review_list.length === 0) reviews.appendChild(el('p', { class: 'soft', text: 'No reviews yet. Customers can give stars, write a review and add photos once an item has been delivered to them.' }));
       if (p.reviews) {
@@ -354,8 +365,8 @@
       function drawSide() {
         while (side.firstChild) side.removeChild(side.firstChild);
         if (!S.token()) {
-          side.appendChild(el('div', { class: 'card' }, [el('div', { class: 'total' }, [el('span', { text: 'Total' }), totalText])]));
-          side.appendChild(S.signInBox(function () { drawSide(); }, 'Sign in to order. No password: we email you a 4-digit code, and your orders show on My account.'));
+          side.appendChild(el('div', { class: 'card' }, [el('div', { class: 'total' }, [el('span', { text: 'Total (shipping included)' }), totalText])]));
+          side.appendChild(S.signInBox(function () { drawSide(); }, 'Sign in to order: with your password, or a 4-digit code we email you. Your orders show on My account.'));
           return;
         }
         S.api('store_me', { auth: true }).then(function (r) {
@@ -424,9 +435,9 @@
       c.mpesa_prompt && held.length ? el('p', { class: 'note info', text: held.map(function (l) { return l.name; }).join(', ') + (held.length === 1 ? ' is' : ' are') + ' confirmed with you before you pay, so send an order request: we reply with the price and delivery, then you pay with M-Pesa.' }) : null,
       paystackOn ? choice('paystack', 'Pay now with Paystack', 'Card or M-Pesa on Paystack\'s secure page.') : null,
       choice('request', 'Send an order request', 'We confirm your order first, then send you the payment details here and by email.'),
-      el('div', { class: 'total' }, [el('span', { text: 'Total' }), totalText]),
+      el('div', { class: 'total' }, [el('span', { text: 'Total (shipping included)' }), totalText]),
       send, message,
-      el('p', { class: 'soft small', text: 'Delivery costs, if any, are agreed with you before you pay.' })
+      el('p', { class: 'soft small', text: 'Shipping is included in the total price: you pay nothing more for delivery.' })
     ]));
     form.addEventListener('submit', function (e) {
       e.preventDefault();

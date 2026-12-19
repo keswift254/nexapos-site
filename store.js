@@ -151,53 +151,129 @@
   }
 
   /**
-   * The sign-in box: email -> "Send code" -> 4-digit code -> signed in. onDone(customer) once signed in.
+   * The sign-in box. Two ways in: email + password, or email -> a 4-digit code we email (every time: a code works once).
+   * "Forgot password?" = the emailed code + a new password. When the account has the authenticator app on, the server
+   * answers totp_required and the box asks for its 6-digit code (or a backup code), then sends the same request again.
+   * onDone(customer) once signed in.
    */
   function signInBox(onDone, intro) {
     var box = el('div', { class: 'card signin' });
     var message = el('p', { class: 'msg', role: 'status' });
-    var emailInput = el('input', { type: 'email', id: 'signin-email', autocomplete: 'email', required: true, placeholder: 'you@example.com' });
-    var codeInput = el('input', { type: 'text', id: 'signin-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '4', pattern: '[0-9]{4}', placeholder: '1234' });
-    var sendBtn = el('button', { class: 'btn primary', type: 'submit', text: 'Send me a code' });
-    var codeBtn = el('button', { class: 'btn primary', type: 'submit', text: 'Sign in' });
-    var emailStep = el('form', { class: 'step' }, [
-      el('label', { for: 'signin-email', text: 'Your email' }), emailInput, sendBtn
-    ]);
-    var codeStep = el('form', { class: 'step', hidden: true }, [
-      el('label', { for: 'signin-code', text: 'The 4-digit code we emailed you' }), codeInput, codeBtn,
-      el('p', { class: 'small' }, [el('a', { href: '#', text: 'Use another email', onclick: function (e) { e.preventDefault(); codeStep.hidden = true; emailStep.hidden = false; say('', ''); emailInput.focus(); } })])
-    ]);
+    var mode = 'password';            // password | code | reset
+    var pending = null;               // the request waiting for the authenticator code
     function say(kind, text) { message.className = 'msg' + (kind ? ' ' + kind : ''); message.textContent = text; }
     function finish(data) { setToken(data.token); onDone(data.customer); }
-    emailStep.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var email = emailInput.value.trim();
-      sendBtn.disabled = true; say('', 'Sending...');
-      api('store_sign_in_code', { body: { email: email, browser_id: browserId() } }).then(function (r) {
-        sendBtn.disabled = false;
-        if (!r.data.success) { say('err', r.data.message || 'That did not work. Try again.'); return; }
-        if (r.data.confirmed) {
-          // this browser already confirmed this email today: no code needed
-          return api('store_sign_in', { body: { email: email, browser_id: browserId() } }).then(function (s) {
-            if (s.data.success) finish(s.data); else { say('err', s.data.message || 'Try again.'); }
-          });
+
+    var emailInput = el('input', { type: 'email', id: 'signin-email', autocomplete: 'email', required: true, maxlength: '190', placeholder: 'you@example.com' });
+    var passwordInput = el('input', { type: 'password', id: 'signin-password', autocomplete: 'current-password', maxlength: '200' });
+    var codeInput = el('input', { type: 'text', id: 'signin-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '4', pattern: '[0-9]{4}', placeholder: '1234' });
+    var newPassword = el('input', { type: 'password', id: 'signin-new-password', autocomplete: 'new-password', minlength: '8', maxlength: '200' });
+    var totpInput = el('input', { type: 'text', id: 'signin-totp', autocomplete: 'one-time-code', maxlength: '12', placeholder: '123456' });
+
+    function link(text, go) { return el('a', { href: '#', text: text, onclick: function (e) { e.preventDefault(); go(); } }); }
+    var passwordStep = el('form', { class: 'step' }, [
+      el('label', { for: 'signin-password', text: 'Password' }), passwordInput,
+      el('button', { class: 'btn primary', type: 'submit', text: 'Sign in' }),
+      el('p', { class: 'small' }, [link('Forgot password?', function () { show('reset'); }), ' · ', link('Email me a code instead', function () { show('code'); })])
+    ]);
+    var sendStep = el('form', { class: 'step', hidden: true }, [
+      el('button', { class: 'btn primary', type: 'submit', text: 'Send me a code' }),
+      el('p', { class: 'small' }, [link('Sign in with my password', function () { show('password'); })])
+    ]);
+    var newPasswordRow = el('div', {}, [el('label', { for: 'signin-new-password', text: 'Your new password (at least 8 characters)' }), newPassword]);
+    var codeStep = el('form', { class: 'step', hidden: true }, [
+      el('label', { for: 'signin-code', text: 'The 4-digit code we emailed you' }), codeInput, newPasswordRow,
+      el('button', { class: 'btn primary', type: 'submit', text: 'Sign in' }),
+      el('p', { class: 'small' }, [link('Send another code', function () { codeStep.hidden = true; sendStep.hidden = false; say('', ''); })])
+    ]);
+    var totpStep = el('form', { class: 'step', hidden: true }, [
+      el('label', { for: 'signin-totp', text: 'The 6-digit code from your authenticator app (or a backup code)' }), totpInput,
+      el('button', { class: 'btn primary', type: 'submit', text: 'Continue' }),
+      el('p', { class: 'small' }, [link('Start again', function () { show(mode); })])
+    ]);
+    var title = el('h2', { text: 'Sign in' });
+
+    function show(next) {
+      mode = next; pending = null;
+      passwordStep.hidden = next !== 'password';
+      sendStep.hidden = next === 'password';
+      codeStep.hidden = true; totpStep.hidden = true;
+      newPasswordRow.hidden = next !== 'reset';
+      title.textContent = next === 'reset' ? 'Set a new password' : 'Sign in';
+      say('', next === 'reset' ? 'We email you a code; with it you choose a new password.' : '');
+    }
+
+    /** One sign-in request; asks for the authenticator code when the account needs it. */
+    function send(action, body, button) {
+      if (button) button.disabled = true;
+      say('', 'Checking...');
+      return api(action, { body: body }).then(function (r) {
+        if (button) button.disabled = false;
+        if (r.data.success) { finish(r.data); return; }
+        if (r.data.totp_required) {
+          pending = { action: action, body: body };
+          passwordStep.hidden = true; sendStep.hidden = true; codeStep.hidden = true; totpStep.hidden = false;
+          say(body.totp ? 'err' : '', r.data.message || 'Enter the code from your authenticator app.');
+          totpInput.value = ''; totpInput.focus();
+          return;
         }
-        emailStep.hidden = true; codeStep.hidden = false; say('ok', r.data.message || 'Check your email for the code.'); codeInput.value = ''; codeInput.focus();
+        say('err', r.data.message || 'That did not work. Try again.');
+      });
+    }
+
+    passwordStep.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!emailInput.value.trim() || !passwordInput.value) { say('err', 'Enter your email and password.'); return; }
+      send('store_sign_in_password', { email: emailInput.value.trim(), password: passwordInput.value }, passwordStep.querySelector('button'));
+    });
+    sendStep.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var button = sendStep.querySelector('button');
+      if (!emailInput.value.trim()) { say('err', 'Enter your email first.'); return; }
+      button.disabled = true; say('', 'Sending...');
+      api('store_sign_in_code', { body: { email: emailInput.value.trim(), browser_id: browserId() } }).then(function (r) {
+        button.disabled = false;
+        if (!r.data.success) { say('err', r.data.message || 'That did not work. Try again.'); return; }
+        sendStep.hidden = true; codeStep.hidden = false; codeInput.value = ''; newPassword.value = ''; codeInput.focus();
+        say('ok', r.data.message || 'Check your email for the code.');
       });
     });
     codeStep.addEventListener('submit', function (e) {
       e.preventDefault();
-      codeBtn.disabled = true; say('', 'Checking...');
-      api('store_sign_in', { body: { email: emailInput.value.trim(), browser_id: browserId(), code: codeInput.value.trim() } }).then(function (r) {
-        codeBtn.disabled = false;
-        if (r.data.success) finish(r.data); else say('err', r.data.message || 'That code did not work.');
-      });
+      var body = { email: emailInput.value.trim(), browser_id: browserId(), code: codeInput.value.trim() };
+      if (mode === 'reset') {
+        if (newPassword.value.length < 8) { say('err', 'Use a password of at least 8 characters.'); return; }
+        body.password = newPassword.value;
+      }
+      send(mode === 'reset' ? 'store_reset_password' : 'store_sign_in', body, codeStep.querySelector('button'));
     });
-    box.appendChild(el('h2', { text: 'Sign in' }));
-    box.appendChild(el('p', { class: 'soft', text: intro || 'No password needed: we email you a 4-digit code.' }));
-    box.appendChild(emailStep);
+    totpStep.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!pending) { show(mode); return; }
+      if (!totpInput.value.trim()) { say('err', 'Enter the code from your authenticator app.'); return; }
+      var body = {};
+      Object.keys(pending.body).forEach(function (k) { body[k] = pending.body[k]; });
+      body.totp = totpInput.value.trim();
+      send(pending.action, body, totpStep.querySelector('button'));
+    });
+
+    box.appendChild(title);
+    box.appendChild(el('p', { class: 'soft', text: intro || 'Sign in with your password, or with a 4-digit code we email you.' }));
+    box.appendChild(el('label', { for: 'signin-email', text: 'Your email' }));
+    box.appendChild(emailInput);
+    box.appendChild(passwordStep);
+    box.appendChild(sendStep);
     box.appendChild(codeStep);
+    box.appendChild(totpStep);
     box.appendChild(message);
+    // Enter in the email box goes on with the step that is showing
+    emailInput.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      var step = !passwordStep.hidden ? passwordStep : !sendStep.hidden ? sendStep : null;
+      if (step) step.querySelector('button').click();
+    });
+    show('password');
     return box;
   }
 

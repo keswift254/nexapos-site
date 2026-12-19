@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>My account | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=5">
+<link rel="stylesheet" href="/store.css?v=6">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=5"></script>
+<script src="/store.js?v=6"></script>
 <script>
 (function () {
   'use strict';
@@ -99,12 +99,12 @@
     if (banner) view.appendChild(el('p', { class: 'note ' + banner.kind, style: 'margin-top:14px', text: banner.text }));
     var tabs = el('div', { class: 'tabs', role: 'tablist' });
     var body = el('div', {});
-    [['orders', 'Orders'], ['reviews', 'Reviews'], ['details', 'My details']].forEach(function (t) {
+    [['orders', 'Orders'], ['reviews', 'Reviews'], ['details', 'Delivery address'], ['profile', 'My profile']].forEach(function (t) {
       tabs.appendChild(el('button', { type: 'button', role: 'tab', class: tab === t[0] ? 'on' : '', 'aria-selected': tab === t[0] ? 'true' : 'false', text: t[1], onclick: function () { tab = t[0]; banner = null; draw(); } }));
     });
     view.appendChild(tabs);
     view.appendChild(body);
-    if (tab === 'orders') orders(body); else if (tab === 'reviews') reviews(body); else details(body);
+    if (tab === 'orders') orders(body); else if (tab === 'reviews') reviews(body); else if (tab === 'profile') profile(body); else details(body);
   }
 
   function problemIn(box, r) {
@@ -251,6 +251,7 @@
     if (o.payment_details && o.status === 'awaiting_payment') {
       card.appendChild(el('div', { class: 'paybox' }, [el('strong', { text: 'How to pay' }), document.createElement('br'), o.payment_details]));
     }
+    if (o.can_qr_mpesa) card.appendChild(qrBox(o));
     if (o.can_prompt_mpesa) card.appendChild(promptBox(o));
     if (o.can_pay_mpesa) card.appendChild(mpesaBox(o));
     o.items.forEach(function (i) {
@@ -258,7 +259,7 @@
         el('span', { text: i.quantity + ' × ' + i.name }), el('span', { text: S.money(i.line_total_cents) })
       ]));
     });
-    card.appendChild(el('div', { class: 'total' }, [el('span', { text: 'Total' }), el('span', { text: S.money(o.total_cents) })]));
+    card.appendChild(el('div', { class: 'total' }, [el('span', { text: 'Total (shipping included)' }), el('span', { text: S.money(o.total_cents) })]));
     var d = o.delivery;
     card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town + (d.notes ? ' · ' + d.notes : '') }));
     var history = el('ol', { class: 'history' });
@@ -319,6 +320,33 @@
         : el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and the order is paid.' }),
       el('label', { class: 'small', text: 'M-Pesa number' }), phone,
       el('div', { class: 'row', style: 'margin-top:8px' }, [button]), message
+    ]);
+  }
+
+  /** The M-Pesa QR code of a confirmed order: scanned with the M-Pesa app, it fills in the till and the amount. */
+  function qrBox(o) {
+    var message = el('p', { class: 'msg', role: 'status' });
+    var shown = el('div', {});
+    var button = el('button', { class: 'btn small', type: 'button', text: 'Show the M-Pesa QR code', onclick: function () {
+      button.disabled = true; message.className = 'msg'; message.textContent = 'Getting the QR code...';
+      S.api('store_order_qr', { auth: true, body: { number: o.number } }).then(function (r) {
+        button.disabled = false;
+        if (r.status === 401) { signedOut(); return; }
+        if (!r.data.success || typeof r.data.qr !== 'string' || r.data.qr.indexOf('data:image/png;base64,') !== 0) {
+          message.className = 'msg err'; message.textContent = r.data.message || 'The QR code could not be shown. Use the till number above.'; return;
+        }
+        message.textContent = '';
+        button.hidden = true;
+        while (shown.firstChild) shown.removeChild(shown.firstChild);
+        shown.appendChild(el('img', { class: 'qr-img', src: r.data.qr, width: '220', height: '220', alt: 'M-Pesa QR code: till ' + r.data.till + ', ' + S.money(r.data.amount_cents) }));
+        shown.appendChild(el('p', { class: 'small', style: 'margin:6px 0 0', text: 'Open the M-Pesa app, tap Scan QR and scan this: till ' + r.data.till + ' and ' + S.money(r.data.amount_cents) + ' are filled in. Pay from ' + r.data.phone + ' and your payment shows here by itself.' }));
+        shown.appendChild(el('a', { class: 'small', href: r.data.qr, download: 'mpesa-' + o.number + '.png', text: 'Save the QR picture' }));
+      });
+    } });
+    return el('div', { class: 'mpesa-box' }, [
+      el('strong', { text: 'Pay by scanning' }),
+      el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'Looking at this on a computer? Scan a QR code with the M-Pesa app on your phone instead of typing the till number and amount.' }),
+      button, shown, message
     ]);
   }
 
@@ -429,8 +457,6 @@
     var inputs = {};
     var message = el('p', { class: 'msg', role: 'status' });
     var form = el('form', { class: 'card', style: 'max-width:520px' }, [
-      me.username ? el('p', {}, [el('span', { class: 'soft small', text: 'Your username' }), el('br'), el('strong', { text: me.username }),
-        el('span', { class: 'soft small', style: 'display:block', text: 'Your reviews show it partly hidden (' + (me.username.length <= 4 ? me.username.slice(0, 1) + '•••' : me.username.slice(0, 2) + '•••' + me.username.slice(-2)) + '); never your email or name.' })]) : null,
       el('h2', { style: 'margin:4px 0 0;font-size:18px', text: 'Delivery address' }),
       el('p', { class: 'soft small', text: 'Saved for your orders, so you do not type it again at checkout. Change it here any time.' })
     ]);
@@ -456,6 +482,129 @@
       });
     });
     box.appendChild(form);
+  }
+
+  // ---- my profile: username, email, security and sign in --------------------------------------------------------------
+  function profile(box) {
+    box.appendChild(el('div', { class: 'card', style: 'max-width:520px' }, [
+      el('h2', { style: 'margin:4px 0 8px;font-size:18px', text: 'My profile' }),
+      me.username ? el('p', {}, [el('span', { class: 'soft small', text: 'Your username' }), el('br'), el('strong', { text: me.username }),
+        el('span', { class: 'soft small', style: 'display:block', text: 'Your reviews show it partly hidden (' + (me.username.length <= 4 ? me.username.slice(0, 1) + '•••' : me.username.slice(0, 2) + '•••' + me.username.slice(-2)) + '); never your email or name.' })]) : null,
+      el('p', {}, [el('span', { class: 'soft small', text: 'Your email' }), el('br'), el('strong', { text: me.email })])
+    ]));
+    box.appendChild(security());
+  }
+
+  function security() {
+    var card = el('div', { class: 'card', style: 'max-width:520px;margin-top:16px' });
+    function msg() { return el('p', { class: 'msg', role: 'status' }); }
+    function tell(node, kind, text) { node.className = 'msg' + (kind ? ' ' + kind : ''); node.textContent = text; }
+    function call(action, body, button, out, done) {
+      button.disabled = true; tell(out, '', 'One moment...');
+      S.api(action, { auth: true, body: body }).then(function (r) {
+        button.disabled = false;
+        if (r.status === 401) { signedOut(); return; }
+        if (!r.data.success) { tell(out, 'err', r.data.message || 'That did not work. Try again.'); return; }
+        if (r.data.customer) me = r.data.customer;
+        done(r.data);
+      });
+    }
+    function codeList(codes) {
+      return el('div', {}, [
+        el('p', { class: 'small', style: 'margin:10px 0 0' }, [el('strong', { text: 'Your backup codes. ' }), 'Each works once instead of the app code - keep them somewhere safe (not on this phone alone). They are shown only now.']),
+        el('div', { class: 'code-list' }, codes.map(function (c) { return el('span', { text: c }); })),
+        el('button', { class: 'btn small', type: 'button', text: 'Copy the codes', onclick: function () { navigator.clipboard && navigator.clipboard.writeText(codes.join('\n')); } })
+      ]);
+    }
+    card.appendChild(el('h2', { style: 'margin:4px 0 4px;font-size:18px', text: 'Security and sign in' }));
+
+    // password
+    var current = el('input', { type: 'password', id: 'sec-current', autocomplete: 'current-password', maxlength: '200' });
+    var fresh = el('input', { type: 'password', id: 'sec-new', autocomplete: 'new-password', minlength: '8', maxlength: '200' });
+    var again = el('input', { type: 'password', id: 'sec-again', autocomplete: 'new-password', maxlength: '200' });
+    var pwOut = msg();
+    var pwBtn = el('button', { class: 'btn primary small', type: 'submit', text: me.has_password ? 'Change password' : 'Set password', style: 'margin-top:10px' });
+    var pwForm = el('form', {}, [
+      el('h3', { style: 'margin:14px 0 2px;font-size:16px', text: 'Password' }),
+      el('p', { class: 'soft small', style: 'margin:0 0 6px', text: me.has_password ? 'You can sign in with your email and password, or with an emailed code.' : 'No password yet: you sign in with a code we email you. Set one to sign in faster.' }),
+      me.has_password ? el('label', { for: 'sec-current', text: 'Current password' }) : null, me.has_password ? current : null,
+      el('label', { for: 'sec-new', text: 'New password (at least 8 characters)' }), fresh,
+      el('label', { for: 'sec-again', text: 'New password again' }), again,
+      pwBtn, pwOut
+    ]);
+    pwForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (fresh.value.length < 8) { tell(pwOut, 'err', 'Use a password of at least 8 characters.'); return; }
+      if (fresh.value !== again.value) { tell(pwOut, 'err', 'The two new passwords are not the same.'); return; }
+      call('store_change_password', { current: current.value, password: fresh.value }, pwBtn, pwOut, function () {
+        banner = { kind: 'ok', text: 'Your password is saved. You were signed out on your other devices.' };
+        draw();
+      });
+    });
+    card.appendChild(pwForm);
+
+    // authenticator app
+    var totpBox = el('div', {});
+    card.appendChild(el('h3', { style: 'margin:18px 0 2px;font-size:16px', text: 'Authenticator app (two-step sign-in)' }));
+    card.appendChild(totpBox);
+    function drawTotp() {
+      while (totpBox.firstChild) totpBox.removeChild(totpBox.firstChild);
+      var out = msg();
+      if (!me.totp_on) {
+        var on = el('button', { class: 'btn small', type: 'button', text: 'Turn on', onclick: function () {
+          call('store_totp_begin', {}, on, out, function (d) {
+            while (totpBox.firstChild) totpBox.removeChild(totpBox.firstChild);
+            var code = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '123456', 'aria-label': 'Code from the app' });
+            var confirmBtn = el('button', { class: 'btn primary small', type: 'button', text: 'Turn on', onclick: function () {
+              call('store_totp_enable', { code: code.value.trim() }, confirmBtn, out2, function (r) {
+                while (totpBox.firstChild) totpBox.removeChild(totpBox.firstChild);
+                totpBox.appendChild(el('p', { class: 'note ok', text: 'Two-step sign-in is on. Signing in now also asks for the code from your app.' }));
+                totpBox.appendChild(codeList(r.backup_codes));
+                totpBox.appendChild(el('button', { class: 'btn small', type: 'button', text: 'Done - I saved them', style: 'margin-top:8px', onclick: function () { drawTotp(); } }));
+              });
+            } });
+            var out2 = msg();
+            totpBox.appendChild(el('ol', { class: 'small', style: 'padding-left:18px' }, [
+              el('li', { text: 'Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator...).' }),
+              el('li', {}, ['In the app, add an account with ', el('em', { text: 'Enter a setup key' }), ' and type this key (time based): ', el('div', { class: 'key-words', text: d.key_words })]),
+              el('li', {}, ['On this phone? ', el('a', { href: d.uri, text: 'Open it in the authenticator app' }), ' instead of typing the key.']),
+              el('li', { text: 'Type the 6-digit code the app shows:' })
+            ]));
+            totpBox.appendChild(el('div', { class: 'row' }, [code, confirmBtn]));
+            totpBox.appendChild(out2);
+          });
+        } });
+        totpBox.appendChild(el('p', { class: 'soft small', style: 'margin:0 0 8px', text: 'Off. Turn it on and signing in also needs a 6-digit code from an app on your phone - so nobody gets in with only your password or email.' }));
+        totpBox.appendChild(on);
+        totpBox.appendChild(out);
+        return;
+      }
+      var code = el('input', { type: 'text', autocomplete: 'one-time-code', maxlength: '12', placeholder: '123456', 'aria-label': 'Code from the app' });
+      var newCodes = el('button', { class: 'btn small', type: 'button', text: 'New backup codes', onclick: function () {
+        call('store_backup_codes', { code: code.value.trim() }, newCodes, out, function (r) {
+          tell(out, 'ok', 'New backup codes made; the old ones no longer work.');
+          totpBox.appendChild(codeList(r.backup_codes));
+        });
+      } });
+      var off = el('button', { class: 'btn small', type: 'button', text: 'Turn off', onclick: function () {
+        if (!confirm('Turn two-step sign-in off? Then your password or an emailed code alone signs in.')) return;
+        call('store_totp_disable', { code: code.value.trim() }, off, out, function () { drawTotp(); });
+      } });
+      totpBox.appendChild(el('p', { class: 'soft small', style: 'margin:0 0 8px', text: 'On. Signing in asks for the code from your app' + (typeof me.backup_codes_left === 'number' ? ' (backup codes left: ' + me.backup_codes_left + ')' : '') + '. To make new backup codes or turn it off, type a code from the app:' }));
+      totpBox.appendChild(el('div', { class: 'row' }, [code, newCodes, off]));
+      totpBox.appendChild(out);
+    }
+    drawTotp();
+
+    // other devices
+    var othersOut = msg();
+    var others = el('button', { class: 'btn small', type: 'button', text: 'Sign out on all my other devices', onclick: function () {
+      call('store_sign_out_others', {}, others, othersOut, function () { tell(othersOut, 'ok', 'Done. Only this device is signed in now.'); });
+    } });
+    card.appendChild(el('h3', { style: 'margin:18px 0 6px;font-size:16px', text: 'Devices' }));
+    card.appendChild(others);
+    card.appendChild(othersOut);
+    return card;
   }
 
   start();
