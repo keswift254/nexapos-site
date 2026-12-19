@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=2">
+<link rel="stylesheet" href="/store.css?v=3">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -33,7 +33,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=2"></script>
+<script src="/store.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -41,6 +41,9 @@
   var view = document.getElementById('view');
   var catalog = null;     // {products, paystack}
   var search = '';
+  var category = '';     // '' = all; kept while the visitor opens items and comes back
+  var sortBy = 'new';
+  var SORTS = [['new', 'Newest'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['rated', 'Top rated'], ['name', 'Name: A to Z']];
 
   function setTitle(text) { document.title = text ? text + ' | NexaPOS shop' : 'Shop | NexaPOS'; }
   function clear() { while (view.firstChild) view.removeChild(view.firstChild); window.scrollTo(0, 0); }
@@ -89,7 +92,24 @@
       var count = el('span', { class: 'soft small' });
       var box = el('input', { type: 'search', placeholder: 'Search the shop', 'aria-label': 'Search the shop', autocomplete: 'off', enterkeyhint: 'search', value: search, oninput: function () { search = box.value; fill(); },
         onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); box.blur(); } } });
-      view.appendChild(el('div', { class: 'toolbar pinned' }, [box, count]));
+      var sorter = el('select', { class: 'sorter', 'aria-label': 'Sort the items', onchange: function () { sortBy = sorter.value; fill(); } },
+        SORTS.map(function (s) { return el('option', { value: s[0], text: s[1] }); }));
+      sorter.value = sortBy;
+      view.appendChild(el('div', { class: 'toolbar pinned' }, [box, sorter, count]));
+      // the categories the owner gave the items, each with how many it has; none given = no row
+      var counts = {};
+      c.products.forEach(function (p) { if (p.category) counts[p.category] = (counts[p.category] || 0) + 1; });
+      var names = Object.keys(counts).sort(function (a, b) { return a.localeCompare(b); });
+      if (names.indexOf(category) === -1) category = '';
+      var cats = el('div', { class: 'cats', role: 'group', 'aria-label': 'Categories' });
+      function drawCats() {
+        while (cats.firstChild) cats.removeChild(cats.firstChild);
+        [['', 'All', c.products.length]].concat(names.map(function (n) { return [n, n, counts[n]]; })).forEach(function (k) {
+          cats.appendChild(el('button', { type: 'button', class: category === k[0] ? 'on' : '', 'aria-pressed': category === k[0] ? 'true' : 'false',
+            onclick: function () { category = k[0]; drawCats(); fill(); } }, [k[1] + ' ', el('span', { class: 'n', text: String(k[2]) })]));
+        });
+      }
+      if (names.length) { drawCats(); view.appendChild(cats); }
       view.appendChild(grid);
       // every word typed must be found in the name, description or choices; capitals and spaces do not matter and letters
       // and numbers count as separate words ("flip 5", "flip5", "samsung flip" all find "SAMSUNG GALAXY Z FLIP5"). A word
@@ -107,15 +127,30 @@
       view.appendChild(more);
       function fill() {
         while (grid.firstChild) grid.removeChild(grid.firstChild);
-        if (search !== lastSearch) { lastSearch = search; limit = PAGE; }
+        var key = search + '|' + category + '|' + sortBy;
+        if (key !== lastSearch) { lastSearch = key; limit = PAGE; }
         more.hidden = true;
         var words = norm(search).split(' ').filter(Boolean);
         var shown = c.products.filter(function (p) {
-          return words.every(function (w) { return p._find.indexOf(' ' + w) !== -1 || (w.length >= 4 && p._find.indexOf(w) !== -1); });
+          return (category === '' || p.category === category)
+            && words.every(function (w) { return p._find.indexOf(' ' + w) !== -1 || (w.length >= 4 && p._find.indexOf(w) !== -1); });
         });
-        count.textContent = words.length ? shown.length + ' of ' + c.products.length : c.products.length + (c.products.length === 1 ? ' item' : ' items');
+        // items that can be bought first; then the visitor's order (the server sends the newest first)
+        var place = {};
+        c.products.forEach(function (p, i) { place[p.id] = i; });
+        shown.sort(function (a, b) {
+          if (a.in_stock !== b.in_stock) return a.in_stock ? -1 : 1;
+          var d = 0;
+          if (sortBy === 'low') d = S.lowestPrice(a) - S.lowestPrice(b);
+          else if (sortBy === 'high') d = S.lowestPrice(b) - S.lowestPrice(a);
+          else if (sortBy === 'rated') d = ((b.rating || 0) - (a.rating || 0)) || (b.reviews - a.reviews);
+          else if (sortBy === 'name') d = a.name.localeCompare(b.name);
+          return d || place[a.id] - place[b.id];
+        });
+        count.textContent = words.length || category ? shown.length + ' of ' + c.products.length : c.products.length + (c.products.length === 1 ? ' item' : ' items');
         if (shown.length === 0) {
-          grid.appendChild(el('p', { class: 'empty', text: c.products.length ? 'Nothing matches "' + search.trim() + '".' : 'The shop has no items yet. Check back soon.' }));
+          grid.appendChild(el('p', { class: 'empty', text: !c.products.length ? 'The shop has no items yet. Check back soon.'
+            : words.length ? 'Nothing matches "' + search.trim() + '"' + (category ? ' in ' + category : '') + '.' : 'Nothing in ' + category + ' just now.' }));
           return;
         }
         shown.slice(0, limit).forEach(function (p) {

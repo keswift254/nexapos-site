@@ -81,6 +81,14 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .toolbar.pinned { position: sticky; top: 64px; z-index: 15; margin: 10px -12px 20px; padding: 10px 12px; border-radius: 0 0 14px 14px;
   background: var(--glass-header, var(--card)); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .toolbar.pinned input { flex: 1 1 240px; max-width: 520px; }
+.toolbar .sorter { width: auto; flex: 0 0 auto; max-width: 210px; }
+/* the categories: one row of buttons that scrolls sideways on a phone */
+.cats { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: -6px 0 12px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.cats button { flex: 0 0 auto; border: 1.5px solid var(--border); background: var(--card); color: var(--ink); padding: 7px 14px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.cats button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
+.cats button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cats .n { font-weight: 500; color: var(--ink-soft); font-size: 12px; }
+@media (max-width: 560px) { .toolbar.pinned { gap: 8px; } .toolbar .sorter { max-width: 150px; font-size: 14px; } }
 .cart-icon { display: block; }
 .pickers { margin: 6px 0 14px; }
 .picker { margin-bottom: 12px; }
