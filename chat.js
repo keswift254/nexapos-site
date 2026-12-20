@@ -948,5 +948,15 @@
     var link = event.target && event.target.closest ? event.target.closest('a[href="#chat"]') : null;
     if (link) { event.preventDefault(); setOpen(true); }
   });
-  window.NexaposChat = { open: function () { setOpen(true); } };
+  // The shop's "Ask about this product" (2026-12-19): opens the chat with the product already written in the message box
+  // (never sent by itself) - straight to a person, since the quick answers know nothing about the shop's items.
+  window.NexaposChat = {
+    open: function () { setOpen(true); },
+    ask: function (text) {
+      text = String(text || '').slice(0, MAX_LENGTH);
+      if (hasChat()) { composer.value = text; onComposerInput(); grow(composer); }
+      else { state.mode = 'form'; firstInput.value = text; grow(firstInput); }
+      setOpen(true);
+    }
+  };
 })();
