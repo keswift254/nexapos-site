@@ -269,6 +269,12 @@ body.lb-open { overflow: hidden; }
 }
 
 footer.site { border-top: 1px solid var(--border); padding: 24px 0; font-size: 14px; color: var(--ink-soft); }
+/* (owner 2026-12-21) phones: the footer centred on two lines and clear of the floating chat button (58px, 24px from the bottom) */
+@media (max-width: 640px) {
+  footer.site { padding: 20px 0 calc(100px + env(safe-area-inset-bottom)); text-align: center; line-height: 1.9; }
+  footer.site .copy, footer.site .links { display: block; }
+  footer.site .sep { display: none; }
+}
 
 @media (max-width: 800px) {
   .detail, .layout { grid-template-columns: minmax(0, 1fr); }
