@@ -330,6 +330,10 @@
       card.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
         el('span', { text: i.quantity + ' × ' + i.name }), el('span', { text: S.money(i.line_total_cents) })
       ]));
+      // (2026-12-21) photos of the item, when we recorded the sale with them (only you see them)
+      if (i.photos && i.photos.length) {
+        card.appendChild(el('div', { class: 'review-photos', style: 'margin:0 0 6px' }, i.photos.map(function (id, n) { return S.orderPhoto(id, 'Photo ' + (n + 1) + ' of ' + i.name); })));
+      }
     });
     // (2026-12-21) last-mile delivery under the items; orders from before it say shipping included
     var feeLine = S.deliveryLine(o);

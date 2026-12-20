@@ -55,6 +55,23 @@
 
   function imageUrl(id) { return API + '?action=store_image&id=' + encodeURIComponent(id); }
 
+  /** (2026-12-21) A photo of an item in the customer's own order (a sale recorded with photos), loaded with their sign-in. */
+  function orderPhoto(id, alt) {
+    var img = el('img', { alt: alt || 'Photo' });
+    var link = el('a', { target: '_blank', rel: 'noopener' }, [img]);
+    var headers = { 'Accept': 'image/*' };
+    if (token()) headers['Authorization'] = 'Bearer ' + token();
+    fetch(API + '?action=store_order_image&id=' + encodeURIComponent(id), { headers: headers, cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.blob() : null; })
+      .then(function (blob) {
+        if (!blob) { img.alt = 'Photo not found'; return; }
+        var url = URL.createObjectURL(blob);
+        img.src = url;
+        link.href = url;
+      }, function () { img.alt = 'Photo could not be loaded'; });
+    return link;
+  }
+
   /** "KSh 1,250" or "KSh 1,250.50". */
   function money(cents) {
     cents = Math.round(Number(cents) || 0);
@@ -379,7 +396,7 @@
   window.addEventListener('storage', function (e) { if (e.key === CART_KEY) updateCartBadges(); });
 
   window.NexaShop = {
-    api: api, imageUrl: imageUrl, money: money, when: when, el: el, stars: stars,
+    api: api, imageUrl: imageUrl, orderPhoto: orderPhoto, money: money, when: when, el: el, stars: stars,
     token: token, setToken: setToken, browserId: browserId, signInBox: signInBox,
     cart: cart, saveCart: saveCart, addToCart: addToCart, GROUPS: GROUPS, optionKey: optionKey, optionExtra: optionExtra,
     conditionWords: conditionWords, pairExtra: pairExtra, hasPairs: hasPairs,
