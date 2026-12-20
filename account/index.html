@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Account | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=17">
+<link rel="stylesheet" href="/store.css?v=18">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -131,23 +131,52 @@
     S.api('store_my_orders', { auth: true }).then(function (r) {
       while (box.firstChild) box.removeChild(box.firstChild);
       if (!r.data.success) { problemIn(box, r); return; }
+      var couponSpot = el('div', {});
+      box.appendChild(couponSpot);
+      myCoupons(couponSpot);
       if (r.data.orders.length === 0) { box.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'No orders yet.' }), el('a', { class: 'btn primary', href: '/shop/', text: 'Go to the shop' })])); return; }
       r.data.orders.forEach(function (o) { box.appendChild(orderCard(o)); });
       if (!watchPrompts(r.data.orders, 0)) watchPayments(r.data.orders, 0);
     });
   }
 
+  /** (owner 2026-12-21) the coupons the shop gave this account: typed (or picked) at checkout. */
+  function myCoupons(spot) {
+    S.api('store_my_coupons', { auth: true }).then(function (r) {
+      if (!r.data.success || !r.data.coupons.length) return;
+      var card = el('div', { class: 'card coupon-card' }, [el('strong', { text: r.data.coupons.length === 1 ? 'You have a coupon' : 'You have ' + r.data.coupons.length + ' coupons' })]);
+      r.data.coupons.forEach(function (k) {
+        card.appendChild(el('div', { class: 'coupon-item' }, [
+          el('code', { text: k.code }), el('span', { text: ' ' + S.money(k.amount_cents) + ' off your next order' + (k.expires_on ? ' · use it by ' + day(k.expires_on) : '') }),
+          k.note ? el('div', { class: 'soft small', text: k.note }) : null
+        ]));
+      });
+      card.appendChild(el('p', { class: 'soft small', style: 'margin:6px 0 0', text: 'Use it at checkout in the shop (it works only on this account, once, on an order of more than its amount).' }));
+      card.appendChild(el('a', { class: 'btn small primary', href: '/shop/', text: 'Go to the shop' }));
+      spot.appendChild(card);
+    });
+  }
+
+  /** What the customer reads when money for an order arrived (paid in parts: what is paid and what is left). */
+  function paidWords(o) {
+    if (o.parts && o.balance_cents > 0) return 'Payment received for order ' + o.number + ': ' + S.money(o.paid_cents) + ' paid, ' + S.money(o.balance_cents) + ' left to pay. Your receipt is on the order and in your email.';
+    return 'Payment received for order ' + o.number + '. Thank you! Your receipt is on the order and in your email.';
+  }
+
+  /** An order still waiting for (more) money: unpaid, or paid in parts with something left. */
+  function owing(o) { return ['pending_payment', 'awaiting_payment'].indexOf(o.status) !== -1 || !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled'); }
+
   /** While an M-Pesa PIN prompt waits on the customer's phone, ask every 4 seconds (2 minutes at most). */
   function watchPrompts(list, round) {
-    var waiting = list.filter(function (o) { return o.mpesa_prompt && o.mpesa_prompt.status === 'waiting' && ['pending_payment', 'awaiting_payment'].indexOf(o.status) !== -1; });
+    var waiting = list.filter(function (o) { return o.mpesa_prompt && o.mpesa_prompt.status === 'waiting' && owing(o); });
     if (waiting.length === 0 || round >= 30) return false;
     watch = setTimeout(function () {
       if (document.hidden) { watchPrompts(list, round + 1); return; }
       S.api('store_check_order', { auth: true, body: { number: waiting[0].number } }).then(function (r) {
         if (!r.data.success || tab !== 'orders') return;
         var o = r.data.order;
-        if (['pending_payment', 'awaiting_payment'].indexOf(o.status) === -1) {
-          banner = { kind: 'ok', text: 'Payment received for order ' + o.number + '. Thank you! Your receipt is on the order and in your email.' };
+        if (o.parts ? o.paid_cents > (waiting[0].paid_cents || 0) : ['pending_payment', 'awaiting_payment'].indexOf(o.status) === -1) {
+          banner = { kind: 'ok', text: paidWords(o) };
           draw();
         } else if (o.mpesa_prompt && o.mpesa_prompt.status !== 'waiting') {
           banner = { kind: 'warn', text: o.mpesa_prompt.message };
@@ -163,14 +192,16 @@
   /** While an order waits for an M-Pesa payment, look again every 20 seconds (10 minutes at most, only while the page is seen). */
   function watchPayments(list, round) {
     var waiting = list.filter(function (o) { return o.can_pay_mpesa; }).map(function (o) { return o.number; });
+    var paidBefore = {};
+    list.forEach(function (o) { paidBefore[o.number] = o.paid_cents || 0; });
     if (waiting.length === 0 || round >= 30) return;
     watch = setTimeout(function () {
       if (document.hidden) { watchPayments(list, round + 1); return; }
       S.api('store_my_orders', { auth: true }).then(function (r) {
         if (!r.data.success || tab !== 'orders') return;
-        var paid = r.data.orders.filter(function (o) { return waiting.indexOf(o.number) !== -1 && !o.can_pay_mpesa; });
+        var paid = r.data.orders.filter(function (o) { return waiting.indexOf(o.number) !== -1 && (!o.can_pay_mpesa || (o.paid_cents || 0) > paidBefore[o.number]); });
         if (paid.length > 0) {
-          banner = paid[0].receipt ? { kind: 'ok', text: 'Payment received for order ' + paid[0].number + '. Thank you! Your receipt is on the order and in your email.' } : null;
+          banner = paid[0].receipt ? { kind: 'ok', text: paidWords(paid[0]) } : null;
           draw();
         } else {
           watchPayments(r.data.orders, round + 1);
@@ -204,10 +235,22 @@
     });
     var dl = S.deliveryLine(o);
     if (dl) box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: dl[0] }), el('span', { text: dl[1] })]));
+    if (o.discount_cents > 0) box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: 'Coupon ' + o.coupon_code }), el('span', { text: '−' + S.money(o.discount_cents) })]));
     box.appendChild(el('div', { class: 'total' }, [el('span', { text: 'Total' }), el('span', { text: S.money(o.total_cents) })]));
-    box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
-      el('span', { text: 'Paid by ' + r.method + (r.reference ? ' (' + r.reference + ')' : '') }), el('span', { text: S.money(r.amount_cents) })
-    ]));
+    if (r.payments) {
+      // (2026-12-21) paid in parts: each payment, then what is paid and what is left
+      r.payments.forEach(function (p, i) {
+        box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
+          el('span', { text: 'Payment ' + (i + 1) + ' · ' + S.when(p.at) + ' · ' + p.method + (p.reference ? ' (' + p.reference + ')' : '') }), el('span', { text: S.money(p.amount_cents) })
+        ]));
+      });
+      box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('strong', { text: 'Paid so far' }), el('strong', { text: S.money(r.amount_cents) })]));
+      box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: r.balance_cents > 0 ? 'Left to pay' : 'Fully paid' }), el('span', { text: r.balance_cents > 0 ? S.money(r.balance_cents) : '✓' })]));
+    } else {
+      box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
+        el('span', { text: 'Paid by ' + r.method + (r.reference ? ' (' + r.reference + ')' : '') }), el('span', { text: S.money(r.amount_cents) })
+      ]));
+    }
     box.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town }));
     box.appendChild(el('p', { class: 'small', style: 'text-align:center;margin-top:18px', text: 'Thank you for shopping with NexaPOS.' }));
     view.appendChild(box);
@@ -263,7 +306,22 @@
       ]));
     }
     if (o.status === 'requested') card.appendChild(el('p', { class: 'note info', text: 'We are checking your order. The payment details will show here and arrive by email once we confirm it.' }));
-    if (o.payment_details && o.status === 'awaiting_payment') {
+    // (2026-12-21) paid in parts: the parts, what is paid, and what to pay now
+    var partsOpen = !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled');
+    if (o.parts) {
+      var parts = el('div', { class: 'parts-box' }, [el('strong', { text: partsOpen ? 'Pay now: ' + S.money(o.due_now_cents) + ' (part ' + o.parts.part_now + ' of ' + o.parts.list.length + ')' : 'Paid in ' + o.parts.list.length + ' parts' })]);
+      o.parts.list.forEach(function (p, i) {
+        var done = p.paid_cents >= p.amount_cents;
+        parts.appendChild(el('div', { class: 'row part' + (done ? ' done' : ''), style: 'justify-content:space-between' }, [
+          el('span', { text: (done ? '✓ ' : '') + 'Part ' + (i + 1) }),
+          el('span', { text: S.money(p.amount_cents) + (done ? ' paid' : p.paid_cents > 0 ? ' (' + S.money(p.paid_cents) + ' paid)' : '') })
+        ]));
+      });
+      parts.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;margin-top:4px' }, [el('span', { text: 'Paid so far' }), el('strong', { text: S.money(o.paid_cents) })]));
+      if (partsOpen) parts.appendChild(el('div', { class: 'row', style: 'justify-content:space-between' }, [el('span', { text: 'Left to pay' }), el('strong', { text: S.money(o.balance_cents) })]));
+      card.appendChild(parts);
+    }
+    if (o.payment_details && (o.status === 'awaiting_payment' || partsOpen)) {
       card.appendChild(el('div', { class: 'paybox' }, [el('strong', { text: 'How to pay' }), document.createElement('br'), o.payment_details]));
     }
     if (o.can_qr_mpesa) card.appendChild(qrBox(o));
@@ -277,6 +335,7 @@
     // (2026-12-21) last-mile delivery under the items; orders from before it say shipping included
     var feeLine = S.deliveryLine(o);
     if (feeLine) card.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: feeLine[0] }), el('span', { text: feeLine[1] })]));
+    if (o.discount_cents > 0) card.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: 'Coupon ' + o.coupon_code }), el('span', { text: '−' + S.money(o.discount_cents) })]));
     card.appendChild(el('div', { class: 'total' }, [el('span', { text: feeLine ? 'Total' : 'Total (shipping included)' }), el('span', { text: S.money(o.total_cents) + (o.delivery_fee_pending ? ' + delivery' : '') })]));
     var d = o.delivery;
     card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town + (d.notes ? ' · ' + d.notes : '') }));
@@ -319,6 +378,7 @@
   /** "Pay with M-Pesa": the PIN prompt on the customer's phone (Safaricom Daraja). */
   function promptBox(o) {
     var last = o.mpesa_prompt;
+    if (last && last.status === 'paid') last = null;   // (2026-12-21) a part already paid: this prompt is for the next one
     var phone = el('input', { type: 'tel', autocomplete: 'tel', maxlength: '20', value: o.delivery.phone, 'aria-label': 'M-Pesa number to pay from' });
     var message = el('p', { class: 'msg', role: 'status' });
     var waiting = last && last.status === 'waiting';
@@ -333,9 +393,9 @@
       });
     } });
     return el('div', { class: 'mpesa-box' }, [
-      el('strong', { text: 'Pay ' + S.money(Math.ceil(o.total_cents / 100) * 100) + ' with M-Pesa' }),
+      el('strong', { text: 'Pay ' + S.money(Math.ceil((o.parts ? o.due_now_cents : o.total_cents) / 100) * 100) + ' with M-Pesa' }),
       last ? el('p', { class: 'small ' + (last.status === 'failed' ? 'warn-text' : ''), style: 'margin:4px 0 8px', text: last.message + (last.status === 'waiting' ? ' (sent to ' + last.phone + ')' : '') })
-        : el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and the order is paid.' }),
+        : el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and ' + (o.parts && o.balance_cents > o.due_now_cents ? 'this part is paid.' : 'the order is paid.') }),
       el('label', { class: 'small', text: 'M-Pesa number' }), phone,
       el('div', { class: 'row', style: 'margin-top:8px' }, [button]), message
     ]);
@@ -379,7 +439,7 @@
         button.disabled = false;
         if (r.status === 401) { signedOut(); return; }
         if (!r.data.success) { message.className = 'msg err'; message.textContent = r.data.message || 'That did not work. Try again.'; return; }
-        banner = { kind: 'ok', text: 'Payment received for order ' + o.number + '. Thank you! Your receipt is on the order and in your email.' };
+        banner = { kind: 'ok', text: paidWords(r.data.order || o) };
         draw();
       });
     } });

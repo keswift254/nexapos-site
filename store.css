@@ -327,3 +327,16 @@ footer.site { border-top: 1px solid var(--border); padding: 24px 0; font-size: 1
   header.site .wrap { height: auto; flex-wrap: wrap; row-gap: 4px; padding-top: 8px; padding-bottom: 6px; }
   header.site nav.site { width: 100%; justify-content: flex-end; }
 }
+
+/* (2026-12-21) coupons at checkout and on the account; orders paid in parts */
+.coupon-box { margin: 14px 0 6px; }
+.coupon-row { display: flex; gap: 8px; }
+.coupon-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+.coupon-mine { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.chip-btn { border: 1px dashed var(--accent); background: transparent; color: var(--accent); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.coupon-card { margin-bottom: 14px; border-style: dashed; }
+.coupon-item { margin-top: 8px; }
+.coupon-item code { font-weight: 700; letter-spacing: .04em; }
+.parts-box { margin: 12px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); }
+.parts-box .part { padding: 3px 0; font-size: 14px; }
+.parts-box .part.done { color: var(--ink-soft); }

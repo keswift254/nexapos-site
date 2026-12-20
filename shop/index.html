@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=17">
+<link rel="stylesheet" href="/store.css?v=18">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -542,7 +542,9 @@
     region.value = S.savedRegion();
     if (region.selectedIndex < 0) region.value = '';
     function delivery() { return S.deliveryFee(c.delivery, region.value, kinds); }
-    function total() { var d = delivery(); return itemsTotal() + (d.fee || 0); }
+    // (owner 2026-12-21) a coupon the owner gave this account: its amount comes off the order
+    var coupon = null;
+    function total() { var d = delivery(); return itemsTotal() + (d.fee || 0) - (coupon ? coupon.amount_cents : 0); }
     var itemsText = el('span'), feeWords = el('span'), feeText = el('span'), totalText = el('span');
     function field(id, label, value, attrs) {
       var input = el(attrs && attrs.textarea ? 'textarea' : 'input', Object.assign({ id: id, value: value || '' }, attrs && attrs.input || {}));
@@ -587,12 +589,49 @@
     fieldsBox.hidden = saved;
     var confirmNote = el('p', { class: 'note info', hidden: true });
     var payChoices = [];
+    // the coupon box: type a code (or pick one of the account's coupons) and Apply; checked with the shop before it counts
+    var couponInput = el('input', { id: 'd-coupon', maxlength: '24', autocomplete: 'off', placeholder: 'Coupon code', 'aria-label': 'Coupon code' });
+    var couponMsg = el('p', { class: 'msg small', role: 'status' });
+    var couponLine = el('div', { class: 'sub-total', hidden: true });
+    var mine = el('div', { class: 'coupon-mine' });
+    function applyCoupon(code) {
+      code = String(code || couponInput.value).trim();
+      if (!code) { couponMsg.className = 'msg small err'; couponMsg.textContent = 'Type the coupon code.'; return; }
+      couponMsg.className = 'msg small'; couponMsg.textContent = 'Checking...';
+      S.api('store_check_coupon', { auth: true, body: { code: code } }).then(function (r) {
+        if (!r.data.success) { coupon = null; couponMsg.className = 'msg small err'; couponMsg.textContent = r.data.message || 'This coupon does not work.'; refresh(); return; }
+        coupon = r.data.coupon; couponInput.value = coupon.code;
+        couponMsg.className = 'msg small ok'; couponMsg.textContent = 'Coupon ' + coupon.code + ': ' + S.money(coupon.amount_cents) + ' off.';
+        refresh();
+      });
+    }
+    function removeCoupon() { coupon = null; couponInput.value = ''; couponMsg.textContent = ''; refresh(); }
+    var couponBox = el('div', { class: 'coupon-box' }, [
+      el('label', { for: 'd-coupon', text: 'Coupon (optional)' }),
+      el('div', { class: 'coupon-row' }, [couponInput, el('button', { class: 'btn small', type: 'button', text: 'Apply', onclick: function () { applyCoupon(); } })]),
+      mine, couponMsg
+    ]);
+    couponInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } });
+    S.api('store_my_coupons', { auth: true }).then(function (r) {
+      if (!r.data.success || !r.data.coupons.length) return;
+      mine.appendChild(el('span', { class: 'soft small', text: 'Your coupons: ' }));
+      r.data.coupons.forEach(function (k) {
+        mine.appendChild(el('button', { class: 'chip-btn', type: 'button', text: k.code + ' · ' + S.money(k.amount_cents) + ' off', onclick: function () { applyCoupon(k.code); } }));
+      });
+    });
     /** The totals and the payment choices for the region chosen now. */
     function refresh() {
       var d = delivery();
       itemsText.textContent = S.money(itemsTotal());
       feeWords.textContent = 'Last-mile delivery' + (d.chosen && region.value !== (c.delivery && c.delivery.other) ? ' (' + region.value + ')' : '');
       feeText.textContent = !d.chosen ? 'choose your region' : d.fee === null ? 'we tell you' : S.money(d.fee);
+      couponLine.hidden = !coupon;
+      while (couponLine.firstChild) couponLine.removeChild(couponLine.firstChild);
+      if (coupon) {
+        couponLine.appendChild(el('span', {}, ['Coupon ' + coupon.code + ' ', el('button', { class: 'link-btn', type: 'button', text: 'remove', onclick: removeCoupon })]));
+        couponLine.appendChild(el('span', { text: '−' + S.money(coupon.amount_cents) }));
+        if (coupon.amount_cents >= itemsTotal() + (d.fee || 0)) { couponMsg.className = 'msg small err'; couponMsg.textContent = 'Coupon ' + coupon.code + ' takes ' + S.money(coupon.amount_cents) + ' off: use it on an order of more than that.'; }
+      }
       totalText.textContent = S.money(total()) + (d.chosen && d.fee === null ? ' + delivery' : '');
       var confirmFirst = d.chosen && d.fee === null;
       confirmNote.hidden = !confirmFirst;
@@ -623,8 +662,10 @@
       promptOn ? mpesaWrap : null,
       c.mpesa_prompt && held.length ? el('p', { class: 'note info', text: held.map(function (l) { return l.name; }).join(', ') + (held.length === 1 ? ' is' : ' are') + ' confirmed with you before you pay, so send an order request: we reply with the price and delivery, then you pay with M-Pesa.' }) : null
     ], payChoices.slice(promptOn ? 1 : 0), [
+      couponBox,
       el('div', { class: 'sub-total' }, [el('span', { text: 'Items' }), itemsText]),
       el('div', { class: 'sub-total' }, [feeWords, feeText]),
+      couponLine,
       el('div', { class: 'total' }, [el('span', { text: 'Total' }), totalText]),
       send, message,
       el('p', { class: 'soft small', text: 'Prices include shipping; last-mile delivery to your door is added by region (one fee per order).' })
@@ -638,7 +679,8 @@
         mpesa_phone: pay === 'mpesa' ? mpesaPhone.input.value : '',
         items: list.map(function (l) { return { product_id: l.id, quantity: l.qty, options: l.opts || {} }; }),
         delivery: { name: name.input.value, phone: phone.input.value, address: address.input.value, town: town.input.value, region: region.value, notes: notes.input.value },
-        save_address: !fieldsBox.hidden && keep.checked
+        save_address: !fieldsBox.hidden && keep.checked,
+        coupon: coupon ? coupon.code : ''
       } }).then(function (r) {
         if (r.status === 401) { showCart(); return; }
         if (!r.data.success) {
