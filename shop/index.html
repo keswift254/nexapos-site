@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=15">
+<link rel="stylesheet" href="/store.css?v=16">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -33,7 +33,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=10"></script>
+<script src="/store.js?v=11"></script>
 <script>
 (function () {
   'use strict';
@@ -89,7 +89,8 @@
   }
   /** True when the customer's choices change the price (e.g. 256GB costs more), so the list says "Starting at". */
   function pricesVary(p) {
-    return S.GROUPS.some(function (g) {
+    var pairs = (p.options || {}).prices || [];
+    return pairs.some(function (x) { return x.extra_cents !== pairs[0].extra_cents; }) || S.GROUPS.some(function (g) {
       var c = (p.options || {})[g[0]] || [];
       return c.some(function (o) { return o.extra_cents !== c[0].extra_cents; });
     });
@@ -318,6 +319,13 @@
           if (Math.min.apply(null, extras) !== Math.max.apply(null, extras)) open = true;
           price += Math.min.apply(null, extras);
         });
+        // (owner 2026-12-21) a price for each storage + condition pair: the pairs still possible with what is chosen
+        if (S.hasPairs(p)) {
+          var left = p.options.prices.filter(function (x) { return (!chosen.storage || x.storage === chosen.storage) && (!chosen.condition || x.condition === chosen.condition); });
+          var pairExtras = (left.length ? left : p.options.prices).map(function (x) { return x.extra_cents; });
+          if (Math.min.apply(null, pairExtras) !== Math.max.apply(null, pairExtras)) open = true;
+          price += Math.min.apply(null, pairExtras);
+        }
         priceText.textContent = (open ? 'From ' : '') + S.money(price);
         // (2026-12-20) a discount: the usual price crossed out (with the same choices), how much is saved, until when
         if (p.was_price_cents) {
@@ -328,22 +336,33 @@
           if (p.sale_ends) wasText.appendChild(el('span', { class: 'soft', text: ' · offer ends ' + day(p.sale_ends + ' 12:00:00') }));
         }
       }
+      // with pair prices, a storage or condition the owner does not sell in any pair is greyed out, and so is a condition
+      // not sold in the storage chosen; choosing a storage drops a condition it is not sold in
+      var redraws = [];
+      function sold(group, label) {
+        if (!S.hasPairs(p) || (group !== 'storage' && group !== 'condition')) return true;
+        return p.options.prices.some(function (x) { return x[group] === label && (group !== 'condition' || !chosen.storage || x.storage === chosen.storage); });
+      }
       S.GROUPS.forEach(function (g) {
         var choices = (p.options || {})[g[0]];
         if (!choices || !choices.length) return;
-        if (choices.length === 1) chosen[g[0]] = choices[0].label;
+        if (choices.length === 1 && sold(g[0], choices[0].label)) chosen[g[0]] = choices[0].label;
         var row = el('div', { class: 'chips', role: 'radiogroup', 'aria-label': g[1] });
         function drawChips() {
           while (row.firstChild) row.removeChild(row.firstChild);
           choices.forEach(function (o) {
-            var on = chosen[g[0]] === o.label;
-            row.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', class: on ? 'on' : '',
-              text: o.label + (g[0] === 'condition' && o.label !== 'Used' ? ' condition' : ''), onclick: function () {
-                chosen[g[0]] = o.label; drawChips(); drawPrice(); added.textContent = '';
+            var on = chosen[g[0]] === o.label, can = sold(g[0], o.label);
+            row.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', class: on ? 'on' : '', disabled: !can,
+              title: can ? '' : 'Not available' + (g[0] === 'condition' && chosen.storage ? ' in ' + chosen.storage : ''),
+              text: g[0] === 'condition' ? S.conditionWords(o.label) : o.label, onclick: function () {
+                chosen[g[0]] = o.label;
+                if (g[0] === 'storage' && S.hasPairs(p) && chosen.condition && S.pairExtra(p, chosen.storage, chosen.condition) === null) delete chosen.condition;
+                redraws.forEach(function (f) { f(); }); drawPrice(); added.textContent = '';
                 if (o.image_id) showPhoto(o.image_id); // the colour's own photo
               } }));
           });
         }
+        redraws.push(drawChips);
         drawChips();
         pickers.appendChild(el('div', { class: 'picker' }, [el('span', { class: 'picker-name', text: g[1] }), row]));
       });

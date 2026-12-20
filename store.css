@@ -104,6 +104,8 @@ label.check input { width: 20px; min-height: 20px; height: 20px; margin: 0; acce
 .chips button { border: 1.5px solid var(--border); background: var(--card); color: var(--ink); padding: 8px 14px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
 .chips button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
 .chips button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* (owner 2026-12-21) a storage + condition pair the owner does not sell */
+.chips button:disabled { opacity: .4; cursor: not-allowed; text-decoration: line-through; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; }
 .product { display: flex; flex-direction: column; overflow: hidden; padding: 0; cursor: pointer; text-decoration: none; color: inherit; transition: transform .15s ease, box-shadow .15s ease; }
 .product:hover { transform: translateY(-2px); }

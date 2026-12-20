@@ -86,6 +86,14 @@
   // ---- product options: storage, RAM, colour, condition (the owner sets them per product) ----------------------------------
   var GROUPS = [['storage', 'Storage'], ['ram', 'RAM'], ['colour', 'Colour'], ['condition', 'Condition']];
   function optionKey(opts) { return GROUPS.map(function (g) { return (opts && opts[g[0]]) || ''; }).join('|'); }
+  /** "80% new", "Good condition", "Used" (owner 2026-12-21: "80% new"; the server words orders the same way). */
+  function conditionWords(label) { return /^\d+%$/.test(label) ? label + ' new' : label === 'Used' ? label : label + ' condition'; }
+  /** (owner 2026-12-21) the owner's price for a storage + condition pair: its extra cents, or null when that pair is not sold. */
+  function pairExtra(product, storage, condition) {
+    var hit = ((product.options || {}).prices || []).filter(function (x) { return x.storage === storage && x.condition === condition; })[0];
+    return hit ? hit.extra_cents : null;
+  }
+  function hasPairs(product) { return !!((product.options || {}).prices || []).length; }
   /** The extra cents of the chosen options, or null when a choice is missing or no longer offered. */
   function optionExtra(product, opts) {
     var extra = 0, ok = true;
@@ -95,6 +103,10 @@
       var hit = choices.filter(function (c) { return opts && c.label === opts[g[0]]; })[0];
       if (!hit) ok = false; else extra += hit.extra_cents;
     });
+    if (ok && hasPairs(product)) {
+      var pair = pairExtra(product, opts && opts.storage, opts && opts.condition);
+      if (pair === null) ok = false; else extra += pair;
+    }
     return ok ? extra : null;
   }
   /** "256GB, 8GB RAM, Mint, 95% condition" (what the order and receipt say too - the server words it the same way). */
@@ -102,7 +114,7 @@
     return GROUPS.filter(function (g) { var c = (product.options || {})[g[0]]; return c && c.length && opts && opts[g[0]]; })
       .map(function (g) {
         var label = opts[g[0]];
-        if (g[0] === 'condition' && label !== 'Used') return label + ' condition';
+        if (g[0] === 'condition') return conditionWords(label);
         if (g[0] === 'ram' && !/ram/i.test(label)) return label + ' RAM';
         return label;
       }).join(', ');
@@ -114,6 +126,7 @@
       var choices = (product.options || {})[g[0]];
       if (choices && choices.length) price += Math.min.apply(null, choices.map(function (c) { return c.extra_cents; }));
     });
+    if (hasPairs(product)) price += Math.min.apply(null, product.options.prices.map(function (x) { return x.extra_cents; }));
     return price;
   }
   function hasOptions(product) { return GROUPS.some(function (g) { var c = (product.options || {})[g[0]]; return c && c.length; }); }
@@ -356,6 +369,7 @@
     api: api, imageUrl: imageUrl, money: money, when: when, el: el, stars: stars,
     token: token, setToken: setToken, browserId: browserId, signInBox: signInBox,
     cart: cart, saveCart: saveCart, addToCart: addToCart, GROUPS: GROUPS, optionKey: optionKey, optionExtra: optionExtra,
+    conditionWords: conditionWords, pairExtra: pairExtra, hasPairs: hasPairs,
     optionWords: optionWords, lowestPrice: lowestPrice, hasOptions: hasOptions, shrinkPhoto: shrinkPhoto, cartCount: cartCount, updateCartBadges: updateCartBadges,
     deliveryFee: deliveryFee, lowestDelivery: lowestDelivery, deliveryLine: deliveryLine, savedRegion: savedRegion, saveRegion: saveRegion
   };
