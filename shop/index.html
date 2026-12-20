@@ -10,6 +10,8 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
+<link rel="preconnect" href="https://license.nexapos.cc" crossorigin>
+<link rel="preconnect" href="https://license.nexapos.cc">
 <link rel="stylesheet" href="/store.css?v=18">
 <link rel="stylesheet" href="/glass.css">
 </head>
@@ -32,7 +34,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=12"></script>
+<script src="/store.js?v=13"></script>
 <script>
 (function () {
   'use strict';
@@ -53,8 +55,8 @@
       retry ? el('button', { class: 'btn', type: 'button', text: 'Try again', onclick: retry }) : null
     ]));
   }
-  function picture(id, alt) {
-    return id ? el('img', { src: S.imageUrl(id), alt: alt || '', loading: 'lazy' }) : el('span', { class: 'none', 'aria-hidden': 'true', text: '🛍' });
+  function picture(id, alt, small) {
+    return id ? el('img', { src: S.imageUrl(id, small), alt: alt || '', loading: 'lazy' }) : el('span', { class: 'none', 'aria-hidden': 'true', text: '🛍' });
   }
   function stockTag(p) {
     if (!p.in_stock) return el('span', { class: 'tag out', text: 'Sold out' });
@@ -201,7 +203,7 @@
           // (owner 2026-12-20) on phones one product a row: photo + colour dots on the left; name, stars, "Starting at", price on the right
           var low = S.lowestPrice(p);
           grid.appendChild(el('a', { class: 'card product', href: '#/p/' + p.id }, [
-            el('div', { class: 'pic-col' }, [el('div', { class: 'pic' }, [picture(p.images[0], p.name)]), swatches(p)]),
+            el('div', { class: 'pic-col' }, [el('div', { class: 'pic' }, [picture(p.images[0], p.name, true)]), swatches(p)]),
             el('div', { class: 'body' }, [
               el('span', { class: 'name', text: p.name }),
               p.reviews ? el('span', { class: 'rating', title: p.rating + ' out of 5 from ' + p.reviews + (p.reviews === 1 ? ' review' : ' reviews') }, [
@@ -291,7 +293,7 @@
       }
       p.images.forEach(function (imageId, i) {
         thumbs.appendChild(el('button', { type: 'button', class: i === 0 ? 'on' : '', 'aria-label': 'Photo ' + (i + 1), onclick: function () { showPhoto(imageId); } },
-          [el('img', { src: S.imageUrl(imageId), alt: '', loading: 'lazy' })]));
+          [el('img', { src: S.imageUrl(imageId, true), alt: '', loading: 'lazy' })]));
       });
       var qty = 1;
       var qtyText = el('span', { text: '1' });
@@ -484,7 +486,7 @@
           var p = byId[l.id];
           var qtyText = el('span', { text: String(l.qty) });
           lines.appendChild(el('div', { class: 'line' }, [
-            el('div', { class: 'thumb' }, [l.image ? el('img', { src: S.imageUrl(l.image), alt: '' }) : null]),
+            el('div', { class: 'thumb' }, [l.image ? el('img', { src: S.imageUrl(l.image, true), alt: '' }) : null]),
             el('div', {}, [
               el('a', { href: '#/p/' + l.id, text: l.name }),
               el('div', { class: 'soft small', text: S.money(l.price_cents) + ' each' }),

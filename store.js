@@ -53,7 +53,8 @@
     });
   }
 
-  function imageUrl(id) { return API + '?action=store_image&id=' + encodeURIComponent(id); }
+  /** A shop photo; small = the small copy for cards and thumbnails (2026-12-21: about half the bytes, the server is far away). */
+  function imageUrl(id, small) { return API + '?action=store_image&id=' + encodeURIComponent(id) + (small ? '&s=t' : ''); }
 
   /** (2026-12-21) A photo of an item in the customer's own order (a sale recorded with photos), loaded with their sign-in. */
   function orderPhoto(id, alt) {
