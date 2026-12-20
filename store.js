@@ -316,8 +316,15 @@
   function deliveryFee(delivery, region, kinds) {
     if (!delivery || !region) return { chosen: false, fee: null };
     if (region === delivery.other) return { chosen: true, fee: null };
-    var row = (delivery.regions || []).filter(function (r) { return r.region === region; })[0];
-    if (!row) return { chosen: false, fee: null };
+    function place(name) { return (delivery.regions || []).filter(function (r) { return r.region.toLowerCase() === name.toLowerCase(); })[0]; }
+    var row = place(region);
+    if (!row) {
+      // (owner 2026-12-21) a Kenyan town: its county's fee where that covers all its towns, else the owner confirms it
+      var county = townCounty(delivery, region);
+      if (county === null) return { chosen: false, fee: null };
+      row = (delivery.county_wide || []).indexOf(county) !== -1 ? place(county) : null;
+      if (!row) return { chosen: true, fee: null };
+    }
     var fee = 0;
     for (var i = 0; i < kinds.length; i++) {
       var f = row[kinds[i]];
@@ -325,6 +332,12 @@
       fee = Math.max(fee, f);
     }
     return { chosen: true, fee: fee };
+  }
+  /** The county of a town on the shop's list, or null. */
+  function townCounty(delivery, town) {
+    var groups = (delivery && delivery.towns) || [];
+    for (var i = 0; i < groups.length; i++) if (groups[i].towns.indexOf(town) !== -1) return groups[i].county;
+    return null;
   }
   /** The cheapest last-mile fee for one kind of item, or null when no region has a fee for it. */
   function lowestDelivery(delivery, kind) {

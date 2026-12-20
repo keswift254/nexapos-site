@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=11"></script>
+<script src="/store.js?v=12"></script>
 <script>
 (function () {
   'use strict';
@@ -408,7 +408,7 @@
           // (owner 2026-12-21) last-mile delivery is added in the cart, by region
           el('p', { class: 'ship-note', text: (function () {
             var low = S.lowestDelivery(r.data.delivery, p.delivery_kind || 'phone');
-            return 'The price includes shipping. Last-mile delivery to your door is added in the cart' + (low !== null ? ': from ' + S.money(low) + ', by region.' : ', by region.');
+            return 'The price includes shipping. Last-mile delivery to your door is added in the cart' + (low !== null ? ': from ' + S.money(low) + ', by town.' : ', by town.');
           })() }),
           p.shipping_time ? el('p', { class: 'ship-time' }, [el('strong', { text: 'Shipping time: ' }), document.createTextNode(p.shipping_time)]) : null,
           el('a', { class: 'rating-line', href: '#reviews', onclick: function (e) { e.preventDefault(); var r = document.getElementById('reviews'); if (r) r.scrollIntoView({ behavior: 'smooth' }); } }, p.reviews
@@ -512,7 +512,7 @@
         while (side.firstChild) side.removeChild(side.firstChild);
         if (!S.token()) {
           side.appendChild(el('div', { class: 'card' }, [el('div', { class: 'total' }, [el('span', { text: 'Items' }), totalText]),
-            el('p', { class: 'soft small', style: 'margin:6px 0 0', text: 'Last-mile delivery to your door is added at checkout, by region.' })]));
+            el('p', { class: 'soft small', style: 'margin:6px 0 0', text: 'Last-mile delivery to your door is added at checkout, by town.' })]));
           side.appendChild(S.signInBox(function () { drawSide(); }, 'Enter your email to order: we send you a 4-digit code. New here? The same code creates your account - no password needed. Your orders show under Account.'));
           return;
         }
@@ -534,10 +534,24 @@
     // (owner 2026-12-21) last-mile delivery: the customer's region gives the fee (one per order, the highest of its items);
     // a region with no fee for an item, or "Somewhere else", is confirmed by the owner, so only an order request is offered
     var kinds = list.map(function (l) { var p = c.products.filter(function (x) { return x.id === l.id; })[0]; return (p && p.delivery_kind) || 'phone'; });
+    // (owner 2026-12-21) every Kenyan town, by county; the owner's own places that are not towns or counties first
     var region = el('select', { id: 'd-region', required: true });
-    region.appendChild(el('option', { value: '', text: 'Choose your region' }));
-    ((c.delivery && c.delivery.regions) || []).forEach(function (r) { region.appendChild(el('option', { value: r.region, text: r.region })); });
-    if (c.delivery) region.appendChild(el('option', { value: c.delivery.other, text: c.delivery.other }));
+    region.appendChild(el('option', { value: '', text: 'Choose your town' }));
+    var groups = (c.delivery && c.delivery.towns) || [];
+    var known = {};
+    groups.forEach(function (g) { known[g.county.toLowerCase()] = true; g.towns.forEach(function (t) { known[t.toLowerCase()] = true; }); });
+    var ownPlaces = ((c.delivery && c.delivery.regions) || []).filter(function (r) { return !known[r.region.toLowerCase()]; });
+    if (ownPlaces.length) {
+      var own = el('optgroup', { label: groups.length ? 'Other places' : 'Places' });
+      ownPlaces.forEach(function (r) { own.appendChild(el('option', { value: r.region, text: r.region })); });
+      region.appendChild(own);
+    }
+    groups.forEach(function (g) {
+      var group = el('optgroup', { label: g.county + ' County' });
+      g.towns.forEach(function (t) { group.appendChild(el('option', { value: t, text: t })); });
+      region.appendChild(group);
+    });
+    if (c.delivery) region.appendChild(el('option', { value: c.delivery.other, text: c.delivery.other + ' (not on the list)' }));
     region.value = S.savedRegion();
     if (region.selectedIndex < 0) region.value = '';
     function delivery() { return S.deliveryFee(c.delivery, region.value, kinds); }
@@ -623,7 +637,7 @@
       var d = delivery();
       itemsText.textContent = S.money(itemsTotal());
       feeWords.textContent = 'Last-mile delivery' + (d.chosen && region.value !== (c.delivery && c.delivery.other) ? ' (' + region.value + ')' : '');
-      feeText.textContent = !d.chosen ? 'choose your region' : d.fee === null ? 'we tell you' : S.money(d.fee);
+      feeText.textContent = !d.chosen ? 'choose your town' : d.fee === null ? 'we tell you' : S.money(d.fee);
       couponLine.hidden = !coupon;
       while (couponLine.firstChild) couponLine.removeChild(couponLine.firstChild);
       if (coupon) {
@@ -653,7 +667,7 @@
       el('h2', { text: 'Delivery' }),
       el('p', { class: 'soft small', text: 'Signed in as ' + me.email }),
       summary, fieldsBox,
-      el('label', { for: 'd-region', text: 'Delivery region (for the last-mile delivery fee)' }), region
+      el('label', { for: 'd-region', text: 'Delivery town (for the last-mile delivery fee)' }), region
     ].concat(notes.nodes, [
       el('h2', { text: 'Payment', style: 'margin-top:22px' }),
       confirmNote,
@@ -667,11 +681,11 @@
       couponLine,
       el('div', { class: 'total' }, [el('span', { text: 'Total' }), totalText]),
       send, message,
-      el('p', { class: 'soft small', text: 'Prices include shipping; last-mile delivery to your door is added by region (one fee per order).' })
+      el('p', { class: 'soft small', text: 'Prices include shipping; last-mile delivery to your door is added by town (one fee per order).' })
     ]));
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!delivery().chosen) { message.className = 'msg err'; message.textContent = 'Choose your delivery region.'; region.focus(); return; }
+      if (!delivery().chosen) { message.className = 'msg err'; message.textContent = 'Choose your delivery town.'; region.focus(); return; }
       send.disabled = true; message.className = 'msg'; message.textContent = pay === 'paystack' ? 'Opening the payment page...' : pay === 'mpesa' ? 'Sending the M-Pesa prompt to your phone...' : 'Sending...';
       S.api('store_place_order', { auth: true, body: {
         payment: pay,
