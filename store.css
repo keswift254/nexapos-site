@@ -263,3 +263,21 @@ footer.site { border-top: 1px solid var(--border); padding: 24px 0; font-size: 1
 .product .was-price { font-size: 12px; margin: 0; }
 .confirm-note { font-size: 13px; margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--accent-soft); }
 .view-cart[hidden] { display: none; }
+
+/* (2026-12-20) the NexaPOS downloads in My account */
+.dl-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--border); }
+.dl-plat { display: flex; gap: 12px; align-items: flex-start; }
+.dl-icon { font-size: 24px; line-height: 1.2; }
+.dl-plat select { display: block; margin: 6px 0 4px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; padding: 0 8px; }
+@media (max-width: 600px) { .dl-row { flex-direction: column; align-items: stretch; } .dl-row .btn { width: 100%; } }
+
+/* (2026-12-20 owner) "Back to POS" beside the logo: the shop's way back to the NexaPOS (POS) home page */
+.brand-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.switch-site { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); text-decoration: none; white-space: nowrap; }
+.switch-site:hover { text-decoration: underline; }
+@media (max-width: 600px) { .brand-wrap { gap: 8px; } .brand { font-size: 17px; } .switch-site { font-size: 12px; padding: 3px 8px; } }
+/* phones: the logo + "Back to POS" on one line, the menu on a second line (no overlapping) */
+@media (max-width: 640px) {
+  header.site .wrap { height: auto; flex-wrap: wrap; row-gap: 4px; padding-top: 8px; padding-bottom: 6px; }
+  header.site nav.site { width: 100%; justify-content: flex-end; }
+}

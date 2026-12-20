@@ -9,16 +9,17 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>My account | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=9">
+<link rel="stylesheet" href="/store.css?v=10">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
 
 <header class="site">
   <div class="wrap">
-    <a class="brand" href="/shop/" aria-label="NexaPOS shop"><span class="dot"></span> NexaPOS</a>
+    <div class="brand-wrap"><a class="brand" href="/shop/" aria-label="NexaPOS shop"><span class="dot"></span> NexaPOS</a><a class="switch-site" href="/">&larr; Back to POS</a></div>
     <nav class="site" aria-label="Main navigation">
       <a href="/shop/">Shop</a>
+      <a href="/account/#downloads">Downloads</a>
       <a href="/account/" class="on">My account</a>
       <a href="/shop/#/cart" class="cart-link" aria-label="Cart" title="Cart"><svg class="cart-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L21 7.5H6.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span class="count" data-cart-count hidden>0</span></a>
     </nav>
@@ -31,7 +32,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=7"></script>
+<script src="/store.js?v=8"></script>
 <script>
 (function () {
   'use strict';
@@ -39,7 +40,7 @@
   var view = document.getElementById('view');
   var params = new URLSearchParams(window.location.search);
   var banner = null;      // a note shown once at the top (order placed, payment back from Paystack)
-  var tab = 'orders';
+  var tab = location.hash === '#downloads' ? 'downloads' : 'orders';
   var me = null;
   var watch = null;       // re-checks orders waiting for an M-Pesa payment, so a matched payment shows by itself
 
@@ -62,6 +63,14 @@
 
   function signedOut() {
     clear();
+    if (tab === 'downloads') {
+      // (2026-12-20 owner) the POS downloads, for anyone with an account; new people register on the home page
+      view.appendChild(el('h1', { text: 'NexaPOS downloads' }));
+      view.appendChild(el('p', { class: 'soft', text: 'Sign in to your account to download NexaPOS for Windows, Android, iPhone, iPad and Mac.' }));
+      view.appendChild(S.signInBox(function () { start(); }));
+      view.appendChild(el('p', { class: 'soft', style: 'margin-top:14px' }, [document.createTextNode('New to NexaPOS? '), el('a', { href: '/#get-started', text: 'Register on the home page' }), document.createTextNode(' to get the download.')]));
+      return;
+    }
     view.appendChild(el('h1', { text: 'My account' }));
     view.appendChild(el('p', { class: 'soft', text: 'Follow your shop orders, pay for them and review what was delivered.' }));
     view.appendChild(S.signInBox(function () { start(); }));
@@ -98,12 +107,16 @@
     if (banner) view.appendChild(el('p', { class: 'note ' + banner.kind, style: 'margin-top:14px', text: banner.text }));
     var tabs = el('div', { class: 'tabs', role: 'tablist' });
     var body = el('div', {});
-    [['orders', 'Orders'], ['reviews', 'Reviews'], ['details', 'Delivery address'], ['profile', 'My profile']].forEach(function (t) {
-      tabs.appendChild(el('button', { type: 'button', role: 'tab', class: tab === t[0] ? 'on' : '', 'aria-selected': tab === t[0] ? 'true' : 'false', text: t[1], onclick: function () { tab = t[0]; banner = null; draw(); } }));
+    [['orders', 'Orders'], ['reviews', 'Reviews'], ['details', 'Delivery address'], ['profile', 'My profile'], ['downloads', 'POS downloads']].forEach(function (t) {
+      tabs.appendChild(el('button', { type: 'button', role: 'tab', class: tab === t[0] ? 'on' : '', 'aria-selected': tab === t[0] ? 'true' : 'false', text: t[1], onclick: function () {
+        tab = t[0]; banner = null;
+        history.replaceState(null, '', tab === 'downloads' ? '/account/#downloads' : '/account/');
+        draw();
+      } }));
     });
     view.appendChild(tabs);
     view.appendChild(body);
-    if (tab === 'orders') orders(body); else if (tab === 'reviews') reviews(body); else if (tab === 'profile') profile(body); else details(body);
+    if (tab === 'orders') orders(body); else if (tab === 'reviews') reviews(body); else if (tab === 'profile') profile(body); else if (tab === 'downloads') downloads(body); else details(body);
   }
 
   function problemIn(box, r) {
@@ -605,6 +618,60 @@
     card.appendChild(othersOut);
     return card;
   }
+
+  // ---- the NexaPOS downloads (2026-12-20 owner): the same links as the home page, for signed-in account holders --------
+  // The Windows 7/8 browser setup never changes (it opens the web edition); the rest come from latest_version.
+  var BROWSER_SETUP_URL = 'https://nexapos-downloads.condojuniur.workers.dev/NexaPOS-Setup-Windows7-8-1.0.58.exe';
+  function downloads(box) {
+    var card = el('div', { class: 'card' }, [el('p', { class: 'soft', text: 'Loading the downloads...' })]);
+    box.appendChild(card);
+    S.api('latest_version', {})
+      .then(function (r) {
+        var d = r.data;
+        if (tab !== 'downloads') return;
+        if (!d || !d.success || !d.windows_installer_url || !d.android_url) throw new Error('no links');
+        while (card.firstChild) card.removeChild(card.firstChild);
+        card.appendChild(el('h2', { style: 'margin-top:0', text: 'Download NexaPOS' + (d.version ? ' ' + d.version : '') }));
+        // Windows: 10/11, or 7/8/8.1 64-bit (own installer when this release has one), or 7/8/8.1 32-bit (the browser setup)
+        var winNote = el('div', { class: 'soft small' });
+        var winLink = el('a', { class: 'btn primary', download: '' });
+        var winSelect = el('select', { 'aria-label': 'Your version of Windows', onchange: drawWindows }, [
+          el('option', { value: 'modern', text: 'Windows 10 / 11' }),
+          el('option', { value: 'legacy64', text: 'Windows 7 / 8 / 8.1 (64-bit)' }),
+          el('option', { value: 'legacy32', text: 'Windows 7 / 8 / 8.1 (32-bit)' })
+        ]);
+        var m = /Windows NT (\d+)\.(\d+)/.exec(navigator.userAgent);
+        if (m && (Number(m[1]) < 6 || (Number(m[1]) === 6 && Number(m[2]) <= 3))) winSelect.value = /Win64|WOW64|x64/i.test(navigator.userAgent) ? 'legacy64' : 'legacy32';
+        function drawWindows() {
+          var href = d.windows_installer_url, label = 'Download installer', note = 'Desktop app for Windows 10 or 11, 64-bit.';
+          if (winSelect.value === 'legacy64' && d.windows_legacy_installer_url) {
+            href = d.windows_legacy_installer_url; label = 'Download Windows 7/8 installer'; note = 'Desktop app for 64-bit Windows 7 (Service Pack 1), 8 and 8.1.';
+          } else if (winSelect.value !== 'modern') {
+            href = BROWSER_SETUP_URL; label = 'Download Windows 7/8 setup'; note = 'A small setup that opens NexaPOS in Chrome, Edge or Firefox (one must already be installed).';
+          }
+          winLink.href = href; winLink.textContent = label; winNote.textContent = note;
+        }
+        drawWindows();
+        function row(icon, name, extra, button) {
+          return el('div', { class: 'dl-row' }, [el('div', { class: 'dl-plat' }, [el('span', { class: 'dl-icon', 'aria-hidden': 'true', text: icon }), el('div', {}, [el('strong', { text: name })].concat(extra))]), button]);
+        }
+        card.appendChild(row('🖥️', 'Windows', [winSelect, winNote], winLink));
+        card.appendChild(row('📱', 'Android', [el('div', { class: 'soft small', text: 'Android 8.0 or newer.' })], el('a', { class: 'btn primary', href: d.android_url, download: '', text: 'Download' })));
+        card.appendChild(row('🍎', 'iPhone, iPad & Mac', [el('div', { class: 'soft small', text: 'Use NexaPOS in Safari: open it, then Share > Add to Home Screen (Mac: File > Add to Dock).' })], el('a', { class: 'btn primary', href: '/app/', text: 'Open NexaPOS' })));
+        card.appendChild(el('p', { class: 'soft small', style: 'margin-bottom:0', text: 'Install the app and open it: choose a plan and pay in the app (card or M-Pesa) and it activates by itself. Reinstalled or changed phone? Tap "Already paid? Restore my license" and use the email you paid with.' }));
+      })
+      .catch(function () {
+        if (tab !== 'downloads') return;
+        while (card.firstChild) card.removeChild(card.firstChild);
+        card.appendChild(el('p', { text: 'The downloads could not be loaded. Check your internet and try again.' }));
+        card.appendChild(el('button', { class: 'btn', type: 'button', text: 'Try again', onclick: function () { draw(); } }));
+      });
+  }
+
+  // the Downloads link in the menu, while already on this page
+  window.addEventListener('hashchange', function () {
+    if (location.hash === '#downloads' && tab !== 'downloads') { tab = 'downloads'; banner = null; if (me && S.token()) draw(); else signedOut(); }
+  });
 
   start();
 })();

@@ -93,6 +93,11 @@
   header.site .wrap { display: flex; align-items: center; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
   .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  /* (2026-12-20 owner) "Back to shop" beside the logo: the way back to the nexapos.cc shop */
+  .brand-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .switch-site { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); text-decoration: none; white-space: nowrap; }
+  .switch-site:hover { text-decoration: underline; }
+  @media (max-width: 600px) { .brand-wrap { gap: 8px; } .switch-site { font-size: 12px; padding: 3px 8px; } }
   nav.site a { color: var(--ink-soft); text-decoration: none; font-size: 14px; margin-left: 28px; transition: color 0.15s ease; }
   nav.site a:hover { color: var(--ink); }
 
@@ -290,6 +295,12 @@
     nav.site a { margin-left: 14px; }
     nav.site a[href="#features"] { display: none; }
   }
+  /* phones (2026-12-20): the logo + "Back to shop" on one line, the menu on a second line */
+  @media (max-width: 640px) {
+    header.site { padding: 10px 0 8px; }
+    header.site .wrap { flex-wrap: wrap; row-gap: 6px; }
+    header.site nav.site { width: 100%; text-align: right; }
+  }
   @media (max-width: 480px) {
     .panel-card { padding: 28px 20px; }
     .download-row { flex-direction: column; align-items: stretch; gap: 14px; }
@@ -329,7 +340,7 @@
 
 <header class="site">
   <div class="wrap">
-    <a class="brand" href="/" aria-label="NexaPOS home"><span class="dot"></span> NexaPOS</a>
+    <div class="brand-wrap"><a class="brand" href="/" aria-label="NexaPOS home"><span class="dot"></span> NexaPOS</a><a class="switch-site" href="/shop/">Back to shop &rarr;</a></div>
     <nav class="site">
       <a href="#features">Features</a>
       <a href="#get-started">Get started</a>

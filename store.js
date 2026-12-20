@@ -83,8 +83,8 @@
   }
   function saveCart(list) { write(CART_KEY, JSON.stringify(list)); updateCartBadges(); }
 
-  // ---- product options: storage, colour, condition (the owner sets them per product) ----------------------------------
-  var GROUPS = [['storage', 'Storage'], ['colour', 'Colour'], ['condition', 'Condition']];
+  // ---- product options: storage, RAM, colour, condition (the owner sets them per product) ----------------------------------
+  var GROUPS = [['storage', 'Storage'], ['ram', 'RAM'], ['colour', 'Colour'], ['condition', 'Condition']];
   function optionKey(opts) { return GROUPS.map(function (g) { return (opts && opts[g[0]]) || ''; }).join('|'); }
   /** The extra cents of the chosen options, or null when a choice is missing or no longer offered. */
   function optionExtra(product, opts) {
@@ -97,10 +97,15 @@
     });
     return ok ? extra : null;
   }
-  /** "256GB, Mint, 95% condition" (what the order and receipt say too). */
+  /** "256GB, 8GB RAM, Mint, 95% condition" (what the order and receipt say too - the server words it the same way). */
   function optionWords(product, opts) {
     return GROUPS.filter(function (g) { var c = (product.options || {})[g[0]]; return c && c.length && opts && opts[g[0]]; })
-      .map(function (g) { return g[0] === 'condition' && opts[g[0]] !== 'Used' ? opts[g[0]] + ' condition' : opts[g[0]]; }).join(', ');
+      .map(function (g) {
+        var label = opts[g[0]];
+        if (g[0] === 'condition' && label !== 'Used') return label + ' condition';
+        if (g[0] === 'ram' && !/ram/i.test(label)) return label + ' RAM';
+        return label;
+      }).join(', ');
   }
   /** The cheapest price of a product with options (for "From KSh ..."). */
   function lowestPrice(product) {
