@@ -34,7 +34,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=13"></script>
+<script src="/store.js?v=14"></script>
 <script>
 (function () {
   'use strict';
@@ -44,7 +44,8 @@
   var search = '';
   var category = '';     // '' = all; kept while the visitor opens items and comes back
   var sortBy = 'new';
-  var SORTS = [['new', 'Newest'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['rated', 'Top rated'], ['name', 'Name: A to Z']];
+  var sortChosen = false;   // the visitor picked an order; until then a search shows the best matches first
+  var SORTS = [['best', 'Best match'], ['new', 'Newest'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['rated', 'Top rated'], ['name', 'Name: A to Z']];
 
   function setTitle(text) { document.title = text ? text + ' | NexaPOS shop' : 'Shop | NexaPOS'; }
   function clear() { while (view.firstChild) view.removeChild(view.firstChild); window.scrollTo(0, 0); }
@@ -138,9 +139,8 @@
       var count = el('span', { class: 'soft small' });
       var box = el('input', { type: 'search', placeholder: 'Search the shop', 'aria-label': 'Search the shop', autocomplete: 'off', enterkeyhint: 'search', value: search, oninput: function () { search = box.value; fill(); },
         onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); box.blur(); } } });
-      var sorter = el('select', { class: 'sorter', 'aria-label': 'Sort the items', onchange: function () { sortBy = sorter.value; fill(); } },
+      var sorter = el('select', { class: 'sorter', 'aria-label': 'Sort the items', onchange: function () { sortBy = sorter.value; sortChosen = true; fill(); } },
         SORTS.map(function (s) { return el('option', { value: s[0], text: s[1] }); }));
-      sorter.value = sortBy;
       view.appendChild(el('div', { class: 'toolbar pinned' }, [box, sorter, count]));
       // the categories the owner gave the items, each with how many it has; none given = no row
       var counts = {};
@@ -157,40 +157,39 @@
       }
       if (names.length) { drawCats(); view.appendChild(cats); }
       view.appendChild(grid);
-      // every word typed must be found in the name, description or choices; capitals and spaces do not matter and letters
-      // and numbers count as separate words ("flip 5", "flip5", "samsung flip" all find "SAMSUNG GALAXY Z FLIP5"). A word
-      // matches the start of a word of the item; a word of 4 letters or more may also be inside one ("phone" finds "smartphone").
-      function norm(text) {
-        return String(text || '').toLowerCase().replace(/([a-z])([0-9])/g, '$1 $2').replace(/([0-9])([a-z])/g, '$1 $2').replace(/[^a-z0-9%]+/g, ' ').trim();
-      }
-      c.products.forEach(function (p) {
-        var labels = S.GROUPS.map(function (g) { return ((p.options || {})[g[0]] || []).map(function (o) { return o.label; }).join(' '); }).join(' ');
-        p._find = ' ' + norm(p.name + ' ' + p.description + ' ' + labels);
-      });
+      // search: which items match and how well (store.js searchScore - the best fit first while a search is typed)
       // a big shop shows 24 items at a time (a "Show more" button adds the next 24); search always looks through all of them
       var PAGE = 24, limit = PAGE, lastSearch = null;
       var more = el('button', { type: 'button', class: 'btn more-btn', onclick: function () { limit += PAGE; fill(); } });
       view.appendChild(more);
       function fill() {
         while (grid.firstChild) grid.removeChild(grid.firstChild);
-        var key = search + '|' + category + '|' + sortBy;
+        var words = S.searchWords(search);
+        // until the visitor picks an order, a search shows the best matches first; with no search "Best match" is the newest
+        var order = !sortChosen && words.length ? 'best' : sortBy;
+        if (order === 'best' && !words.length) order = 'new';
+        sorter.value = !sortChosen && words.length ? 'best' : sortBy;
+        var key = search + '|' + category + '|' + order;
         if (key !== lastSearch) { lastSearch = key; limit = PAGE; }
         more.hidden = true;
-        var words = norm(search).split(' ').filter(Boolean);
+        var score = {};
         var shown = c.products.filter(function (p) {
-          return (category === '' || p.category === category)
-            && words.every(function (w) { return p._find.indexOf(' ' + w) !== -1 || (w.length >= 4 && p._find.indexOf(w) !== -1); });
+          if (category !== '' && p.category !== category) return false;
+          score[p.id] = S.searchScore(p, words);
+          return score[p.id] > 0;
         });
         // items that can be bought first; then the visitor's order (the server sends the newest first)
         var place = {};
         c.products.forEach(function (p, i) { place[p.id] = i; });
         shown.sort(function (a, b) {
+          // the best match: the closest fits first (whatever their stock), then items that can be bought, then the newest
+          if (order === 'best' && score[a.id] !== score[b.id]) return score[b.id] - score[a.id];
           if (a.in_stock !== b.in_stock) return a.in_stock ? -1 : 1;
           var d = 0;
-          if (sortBy === 'low') d = S.lowestPrice(a) - S.lowestPrice(b);
-          else if (sortBy === 'high') d = S.lowestPrice(b) - S.lowestPrice(a);
-          else if (sortBy === 'rated') d = ((b.rating || 0) - (a.rating || 0)) || (b.reviews - a.reviews);
-          else if (sortBy === 'name') d = a.name.localeCompare(b.name);
+          if (order === 'low') d = S.lowestPrice(a) - S.lowestPrice(b);
+          else if (order === 'high') d = S.lowestPrice(b) - S.lowestPrice(a);
+          else if (order === 'rated') d = ((b.rating || 0) - (a.rating || 0)) || (b.reviews - a.reviews);
+          else if (order === 'name') d = a.name.localeCompare(b.name);
           return d || place[a.id] - place[b.id];
         });
         count.textContent = words.length || category ? shown.length + ' of ' + c.products.length : c.products.length + (c.products.length === 1 ? ' item' : ' items');
