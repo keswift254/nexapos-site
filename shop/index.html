@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=16">
+<link rel="stylesheet" href="/store.css?v=17">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -352,14 +352,17 @@
           while (row.firstChild) row.removeChild(row.firstChild);
           choices.forEach(function (o) {
             var on = chosen[g[0]] === o.label, can = sold(g[0], o.label);
+            // (owner 2026-12-21) a colour shows its dot before its name, to match it with the photos
+            var dotColour = g[0] === 'colour' ? swatchColour(o.label) : null, dot = null;
+            if (dotColour) { dot = el('span', { class: 'chip-dot', 'aria-hidden': 'true' }); dot.style.background = dotColour; }
             row.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', class: on ? 'on' : '', disabled: !can,
               title: can ? '' : 'Not available' + (g[0] === 'condition' && chosen.storage ? ' in ' + chosen.storage : ''),
-              text: g[0] === 'condition' ? S.conditionWords(o.label) : o.label, onclick: function () {
+              text: dot ? null : g[0] === 'condition' ? S.conditionWords(o.label) : o.label, onclick: function () {
                 chosen[g[0]] = o.label;
                 if (g[0] === 'storage' && S.hasPairs(p) && chosen.condition && S.pairExtra(p, chosen.storage, chosen.condition) === null) delete chosen.condition;
                 redraws.forEach(function (f) { f(); }); drawPrice(); added.textContent = '';
                 if (o.image_id) showPhoto(o.image_id); // the colour's own photo
-              } }));
+              } }, dot ? [dot, o.label] : null));
           });
         }
         redraws.push(drawChips);
