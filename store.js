@@ -55,6 +55,23 @@
 
   function imageUrl(id) { return API + '?action=store_image&id=' + encodeURIComponent(id); }
 
+  /** (2026-12-21) A photo of an item in the customer's own order (a sale recorded with photos), loaded with their sign-in. */
+  function orderPhoto(id, alt) {
+    var img = el('img', { alt: alt || 'Photo' });
+    var link = el('a', { target: '_blank', rel: 'noopener' }, [img]);
+    var headers = { 'Accept': 'image/*' };
+    if (token()) headers['Authorization'] = 'Bearer ' + token();
+    fetch(API + '?action=store_order_image&id=' + encodeURIComponent(id), { headers: headers, cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.blob() : null; })
+      .then(function (blob) {
+        if (!blob) { img.alt = 'Photo not found'; return; }
+        var url = URL.createObjectURL(blob);
+        img.src = url;
+        link.href = url;
+      }, function () { img.alt = 'Photo could not be loaded'; });
+    return link;
+  }
+
   /** "KSh 1,250" or "KSh 1,250.50". */
   function money(cents) {
     cents = Math.round(Number(cents) || 0);
@@ -316,8 +333,15 @@
   function deliveryFee(delivery, region, kinds) {
     if (!delivery || !region) return { chosen: false, fee: null };
     if (region === delivery.other) return { chosen: true, fee: null };
-    var row = (delivery.regions || []).filter(function (r) { return r.region === region; })[0];
-    if (!row) return { chosen: false, fee: null };
+    function place(name) { return (delivery.regions || []).filter(function (r) { return r.region.toLowerCase() === name.toLowerCase(); })[0]; }
+    var row = place(region);
+    if (!row) {
+      // (owner 2026-12-21) a Kenyan town: its county's fee where that covers all its towns, else the owner confirms it
+      var county = townCounty(delivery, region);
+      if (county === null) return { chosen: false, fee: null };
+      row = (delivery.county_wide || []).indexOf(county) !== -1 ? place(county) : null;
+      if (!row) return { chosen: true, fee: null };
+    }
     var fee = 0;
     for (var i = 0; i < kinds.length; i++) {
       var f = row[kinds[i]];
@@ -325,6 +349,12 @@
       fee = Math.max(fee, f);
     }
     return { chosen: true, fee: fee };
+  }
+  /** The county of a town on the shop's list, or null. */
+  function townCounty(delivery, town) {
+    var groups = (delivery && delivery.towns) || [];
+    for (var i = 0; i < groups.length; i++) if (groups[i].towns.indexOf(town) !== -1) return groups[i].county;
+    return null;
   }
   /** The cheapest last-mile fee for one kind of item, or null when no region has a fee for it. */
   function lowestDelivery(delivery, kind) {
@@ -366,7 +396,7 @@
   window.addEventListener('storage', function (e) { if (e.key === CART_KEY) updateCartBadges(); });
 
   window.NexaShop = {
-    api: api, imageUrl: imageUrl, money: money, when: when, el: el, stars: stars,
+    api: api, imageUrl: imageUrl, orderPhoto: orderPhoto, money: money, when: when, el: el, stars: stars,
     token: token, setToken: setToken, browserId: browserId, signInBox: signInBox,
     cart: cart, saveCart: saveCart, addToCart: addToCart, GROUPS: GROUPS, optionKey: optionKey, optionExtra: optionExtra,
     conditionWords: conditionWords, pairExtra: pairExtra, hasPairs: hasPairs,
