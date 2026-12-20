@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Account | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=14">
+<link rel="stylesheet" href="/store.css?v=15">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=9"></script>
+<script src="/store.js?v=10"></script>
 <script>
 (function () {
   'use strict';
@@ -202,6 +202,8 @@
         el('span', { text: i.quantity + ' × ' + i.name + ' @ ' + S.money(i.unit_price_cents) }), el('span', { text: S.money(i.line_total_cents) })
       ]));
     });
+    var dl = S.deliveryLine(o);
+    if (dl) box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: dl[0] }), el('span', { text: dl[1] })]));
     box.appendChild(el('div', { class: 'total' }, [el('span', { text: 'Total' }), el('span', { text: S.money(o.total_cents) })]));
     box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
       el('span', { text: 'Paid by ' + r.method + (r.reference ? ' (' + r.reference + ')' : '') }), el('span', { text: S.money(r.amount_cents) })
@@ -272,7 +274,10 @@
         el('span', { text: i.quantity + ' × ' + i.name }), el('span', { text: S.money(i.line_total_cents) })
       ]));
     });
-    card.appendChild(el('div', { class: 'total' }, [el('span', { text: 'Total (shipping included)' }), el('span', { text: S.money(o.total_cents) })]));
+    // (2026-12-21) last-mile delivery under the items; orders from before it say shipping included
+    var feeLine = S.deliveryLine(o);
+    if (feeLine) card.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: feeLine[0] }), el('span', { text: feeLine[1] })]));
+    card.appendChild(el('div', { class: 'total' }, [el('span', { text: feeLine ? 'Total' : 'Total (shipping included)' }), el('span', { text: S.money(o.total_cents) + (o.delivery_fee_pending ? ' + delivery' : '') })]));
     var d = o.delivery;
     card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town + (d.notes ? ' · ' + d.notes : '') }));
     var history = el('ol', { class: 'history' });

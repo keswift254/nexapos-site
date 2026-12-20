@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=14">
+<link rel="stylesheet" href="/store.css?v=15">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -33,7 +33,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=9"></script>
+<script src="/store.js?v=10"></script>
 <script>
 (function () {
   'use strict';
@@ -209,7 +209,7 @@
               pricesVary(p) ? el('span', { class: 'from', text: 'Starting at' }) : null,
               el('span', { class: 'price', text: S.money(low) }),
               p.was_price_cents ? el('span', { class: 'was-price' }, [el('s', { text: S.money(low - p.price_cents + p.was_price_cents) }), el('span', { class: 'off', text: ' -' + percentOff(low, low - p.price_cents + p.was_price_cents) + '%' })]) : null,
-              el('span', { class: 'ship-note', text: 'Shipping included' }),
+              el('span', { class: 'ship-note', text: '+ last-mile delivery' }),
               p.sold ? el('span', { class: 'sold-note', text: p.sold + ' bought' }) : null,
               stockTag(p)
             ])
@@ -384,7 +384,11 @@
           el('h1', { text: p.name }),
           priceText,
           wasText,
-          el('p', { class: 'ship-note', text: 'The price includes shipping: you pay nothing more for delivery.' }),
+          // (owner 2026-12-21) last-mile delivery is added in the cart, by region
+          el('p', { class: 'ship-note', text: (function () {
+            var low = S.lowestDelivery(r.data.delivery, p.delivery_kind || 'phone');
+            return 'The price includes shipping. Last-mile delivery to your door is added in the cart' + (low !== null ? ': from ' + S.money(low) + ', by region.' : ', by region.');
+          })() }),
           p.shipping_time ? el('p', { class: 'ship-time' }, [el('strong', { text: 'Shipping time: ' }), document.createTextNode(p.shipping_time)]) : null,
           el('a', { class: 'rating-line', href: '#reviews', onclick: function (e) { e.preventDefault(); var r = document.getElementById('reviews'); if (r) r.scrollIntoView({ behavior: 'smooth' }); } }, p.reviews
             ? [el('span', { class: 'rating', text: S.stars(p.rating) }), el('strong', { text: ' ' + p.rating + ' out of 5' }), el('span', { class: 'soft', text: ' · ' + p.reviews + (p.reviews === 1 ? ' review' : ' reviews') })]
@@ -451,6 +455,7 @@
 
       var lines = el('div', { class: 'card' });
       var totalText = el('span');
+      var hooks = {};   // the checkout's totals follow the quantities
       function total() { return list.reduce(function (t, l) { return t + l.price_cents * l.qty; }, 0); }
       function drawLines() {
         while (lines.firstChild) lines.removeChild(lines.firstChild);
@@ -476,6 +481,7 @@
           ]));
         });
         totalText.textContent = S.money(total());
+        if (hooks.changed) hooks.changed();
       }
       drawLines();
 
@@ -484,25 +490,38 @@
       function drawSide() {
         while (side.firstChild) side.removeChild(side.firstChild);
         if (!S.token()) {
-          side.appendChild(el('div', { class: 'card' }, [el('div', { class: 'total' }, [el('span', { text: 'Total (shipping included)' }), totalText])]));
+          side.appendChild(el('div', { class: 'card' }, [el('div', { class: 'total' }, [el('span', { text: 'Items' }), totalText]),
+            el('p', { class: 'soft small', style: 'margin:6px 0 0', text: 'Last-mile delivery to your door is added at checkout, by region.' })]));
           side.appendChild(S.signInBox(function () { drawSide(); }, 'Enter your email to order: we send you a 4-digit code. New here? The same code creates your account - no password needed. Your orders show under Account.'));
           return;
         }
         S.api('store_me', { auth: true }).then(function (r) {
           if (!r.data.success) { drawSide(); return; }
-          checkout(side, r.data.customer, c, list, total, totalText);
+          checkout(side, r.data.customer, c, list, total, hooks);
         });
       }
       drawSide();
     }).catch(function (e) { problem(e.message, showCart); });
   }
 
-  function checkout(side, me, c, list, total, totalText) {
+  function checkout(side, me, c, list, itemsTotal, hooks) {
     while (side.firstChild) side.removeChild(side.firstChild);
     var paystackOn = !!c.paystack;
     // the M-Pesa PIN prompt at checkout, unless an item in the cart is one the owner confirms first
     var held = list.filter(function (l) { var p = c.products.filter(function (x) { return x.id === l.id; })[0]; return p && p.confirm_first; });
     var promptOn = !!c.mpesa_prompt && held.length === 0;
+    // (owner 2026-12-21) last-mile delivery: the customer's region gives the fee (one per order, the highest of its items);
+    // a region with no fee for an item, or "Somewhere else", is confirmed by the owner, so only an order request is offered
+    var kinds = list.map(function (l) { var p = c.products.filter(function (x) { return x.id === l.id; })[0]; return (p && p.delivery_kind) || 'phone'; });
+    var region = el('select', { id: 'd-region', required: true });
+    region.appendChild(el('option', { value: '', text: 'Choose your region' }));
+    ((c.delivery && c.delivery.regions) || []).forEach(function (r) { region.appendChild(el('option', { value: r.region, text: r.region })); });
+    if (c.delivery) region.appendChild(el('option', { value: c.delivery.other, text: c.delivery.other }));
+    region.value = S.savedRegion();
+    if (region.selectedIndex < 0) region.value = '';
+    function delivery() { return S.deliveryFee(c.delivery, region.value, kinds); }
+    function total() { var d = delivery(); return itemsTotal() + (d.fee || 0); }
+    var itemsText = el('span'), feeWords = el('span'), feeText = el('span'), totalText = el('span');
     function field(id, label, value, attrs) {
       var input = el(attrs && attrs.textarea ? 'textarea' : 'input', Object.assign({ id: id, value: value || '' }, attrs && attrs.input || {}));
       if (attrs && attrs.textarea) input.value = value || '';
@@ -514,12 +533,13 @@
     var town = field('d-town', 'Town', me.town, { input: { autocomplete: 'address-level2', maxlength: '80', required: true } });
     var notes = field('d-notes', 'Notes for delivery (optional)', '', { textarea: true, input: { maxlength: '500', rows: '2' } });
     var pay = promptOn ? 'mpesa' : paystackOn ? 'paystack' : 'request';
+    var chosenPay = pay;   // what the customer picked (kept while the fee is confirmed first)
     var mpesaPhone = field('d-mpesa', 'M-Pesa number to pay from', me.phone, { input: { type: 'tel', autocomplete: 'tel', maxlength: '20', placeholder: '07XX XXX XXX' } });
     var mpesaWrap = el('div', { class: 'choice-extra' }, mpesaPhone.nodes);
     function sendWords() { return pay === 'mpesa' ? 'Pay ' + S.money(Math.ceil(total() / 100) * 100) + ' with M-Pesa' : pay === 'paystack' ? 'Pay now' : 'Send order request'; }
     function choice(value, title, words) {
-      var radio = el('input', { type: 'radio', name: 'pay', value: value, checked: pay === value, onchange: function () { pay = value; send.textContent = sendWords(); mpesaWrap.hidden = pay !== 'mpesa'; } });
-      return el('label', { class: 'choice' }, [radio, el('span', {}, [el('strong', { text: title }), el('span', { class: 'soft small', text: words })])]);
+      var radio = el('input', { type: 'radio', name: 'pay', value: value, checked: pay === value, onchange: function () { pay = value; chosenPay = value; send.textContent = sendWords(); mpesaWrap.hidden = pay !== 'mpesa'; } });
+      return el('label', { class: 'choice', 'data-pay': value }, [radio, el('span', {}, [el('strong', { text: title }), el('span', { class: 'soft small', text: words })])]);
     }
     var message = el('p', { class: 'msg', role: 'status' });
     var send = el('button', { class: 'btn primary block', type: 'submit', text: sendWords() });
@@ -543,29 +563,59 @@
     ]);
     summary.hidden = !saved;
     fieldsBox.hidden = saved;
+    var confirmNote = el('p', { class: 'note info', hidden: true });
+    var payChoices = [];
+    /** The totals and the payment choices for the region chosen now. */
+    function refresh() {
+      var d = delivery();
+      itemsText.textContent = S.money(itemsTotal());
+      feeWords.textContent = 'Last-mile delivery' + (d.chosen && region.value !== (c.delivery && c.delivery.other) ? ' (' + region.value + ')' : '');
+      feeText.textContent = !d.chosen ? 'choose your region' : d.fee === null ? 'we tell you' : S.money(d.fee);
+      totalText.textContent = S.money(total()) + (d.chosen && d.fee === null ? ' + delivery' : '');
+      var confirmFirst = d.chosen && d.fee === null;
+      confirmNote.hidden = !confirmFirst;
+      confirmNote.textContent = confirmFirst ? 'We confirm the delivery fee to ' + (region.value === c.delivery.other ? 'your place' : region.value) + ' with you first: send an order request and we reply with the fee and the payment details.' : '';
+      payChoices.forEach(function (label) {
+        var value = label.getAttribute('data-pay');
+        label.hidden = confirmFirst && value !== 'request';
+      });
+      if (confirmFirst) pay = 'request'; else pay = chosenPay;
+      payChoices.forEach(function (label) { var radio = label.querySelector('input'); radio.checked = radio.value === pay; });
+      mpesaWrap.hidden = pay !== 'mpesa';
+      send.textContent = sendWords();
+    }
+    region.addEventListener('change', function () { S.saveRegion(region.value); refresh(); });
+    hooks.changed = refresh;
+    if (promptOn) payChoices.push(choice('mpesa', 'Pay now with M-Pesa', 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and the order is paid.'));
+    if (paystackOn) payChoices.push(choice('paystack', 'Pay now with Paystack', 'Card or M-Pesa on Paystack\'s secure page.'));
+    payChoices.push(choice('request', 'Send an order request', 'We confirm your order first, then send you the payment details here and by email.'));
     var form = el('form', { class: 'card' }, [
       el('h2', { text: 'Delivery' }),
       el('p', { class: 'soft small', text: 'Signed in as ' + me.email }),
-      summary, fieldsBox
+      summary, fieldsBox,
+      el('label', { for: 'd-region', text: 'Delivery region (for the last-mile delivery fee)' }), region
     ].concat(notes.nodes, [
       el('h2', { text: 'Payment', style: 'margin-top:22px' }),
-      promptOn ? choice('mpesa', 'Pay now with M-Pesa', 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and the order is paid.') : null,
+      confirmNote,
+      promptOn ? payChoices[0] : null,
       promptOn ? mpesaWrap : null,
-      c.mpesa_prompt && held.length ? el('p', { class: 'note info', text: held.map(function (l) { return l.name; }).join(', ') + (held.length === 1 ? ' is' : ' are') + ' confirmed with you before you pay, so send an order request: we reply with the price and delivery, then you pay with M-Pesa.' }) : null,
-      paystackOn ? choice('paystack', 'Pay now with Paystack', 'Card or M-Pesa on Paystack\'s secure page.') : null,
-      choice('request', 'Send an order request', 'We confirm your order first, then send you the payment details here and by email.'),
-      el('div', { class: 'total' }, [el('span', { text: 'Total (shipping included)' }), totalText]),
+      c.mpesa_prompt && held.length ? el('p', { class: 'note info', text: held.map(function (l) { return l.name; }).join(', ') + (held.length === 1 ? ' is' : ' are') + ' confirmed with you before you pay, so send an order request: we reply with the price and delivery, then you pay with M-Pesa.' }) : null
+    ], payChoices.slice(promptOn ? 1 : 0), [
+      el('div', { class: 'sub-total' }, [el('span', { text: 'Items' }), itemsText]),
+      el('div', { class: 'sub-total' }, [feeWords, feeText]),
+      el('div', { class: 'total' }, [el('span', { text: 'Total' }), totalText]),
       send, message,
-      el('p', { class: 'soft small', text: 'Shipping is included in the total price: you pay nothing more for delivery.' })
+      el('p', { class: 'soft small', text: 'Prices include shipping; last-mile delivery to your door is added by region (one fee per order).' })
     ]));
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (!delivery().chosen) { message.className = 'msg err'; message.textContent = 'Choose your delivery region.'; region.focus(); return; }
       send.disabled = true; message.className = 'msg'; message.textContent = pay === 'paystack' ? 'Opening the payment page...' : pay === 'mpesa' ? 'Sending the M-Pesa prompt to your phone...' : 'Sending...';
       S.api('store_place_order', { auth: true, body: {
         payment: pay,
         mpesa_phone: pay === 'mpesa' ? mpesaPhone.input.value : '',
         items: list.map(function (l) { return { product_id: l.id, quantity: l.qty, options: l.opts || {} }; }),
-        delivery: { name: name.input.value, phone: phone.input.value, address: address.input.value, town: town.input.value, notes: notes.input.value },
+        delivery: { name: name.input.value, phone: phone.input.value, address: address.input.value, town: town.input.value, region: region.value, notes: notes.input.value },
         save_address: !fieldsBox.hidden && keep.checked
       } }).then(function (r) {
         if (r.status === 401) { showCart(); return; }
@@ -581,6 +631,7 @@
       });
     });
     side.appendChild(form);
+    refresh();
   }
 
   function route() {

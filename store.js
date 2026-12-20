@@ -297,6 +297,36 @@
   }
 
   /** A photo shrunk in the browser (longest side 1600 px, JPEG) as a data URL - phone photos are large. */
+  // ---- last-mile delivery (owner 2026-12-21): one fee per order, the highest of its items for the region ---------------
+  var REGION_KEY = 'nexapos_delivery_region';
+  /** The fee of a cart going to a region: { chosen: false } until a region is chosen; fee null = the owner tells it. */
+  function deliveryFee(delivery, region, kinds) {
+    if (!delivery || !region) return { chosen: false, fee: null };
+    if (region === delivery.other) return { chosen: true, fee: null };
+    var row = (delivery.regions || []).filter(function (r) { return r.region === region; })[0];
+    if (!row) return { chosen: false, fee: null };
+    var fee = 0;
+    for (var i = 0; i < kinds.length; i++) {
+      var f = row[kinds[i]];
+      if (typeof f !== 'number') return { chosen: true, fee: null };
+      fee = Math.max(fee, f);
+    }
+    return { chosen: true, fee: fee };
+  }
+  /** The cheapest last-mile fee for one kind of item, or null when no region has a fee for it. */
+  function lowestDelivery(delivery, kind) {
+    var fees = ((delivery && delivery.regions) || []).map(function (r) { return r[kind]; }).filter(function (f) { return typeof f === 'number'; });
+    return fees.length ? Math.min.apply(null, fees) : null;
+  }
+  /** An order's last-mile delivery line: [words, amount], or null for orders from before (shipping included). */
+  function deliveryLine(o) {
+    if (!o.delivery_region && (o.delivery_fee_cents === null || o.delivery_fee_cents === undefined)) return null;
+    var where = o.delivery_region && o.delivery_region !== 'Somewhere else' ? ' (' + o.delivery_region + ')' : '';
+    return ['Last-mile delivery' + where, o.delivery_fee_pending ? 'told when we confirm' : money(o.delivery_fee_cents)];
+  }
+  function savedRegion() { try { return localStorage.getItem(REGION_KEY) || ''; } catch (e) { return ''; } }
+  function saveRegion(region) { try { localStorage.setItem(REGION_KEY, region); } catch (e) { /* private mode */ } }
+
   function shrinkPhoto(file) {
     return new Promise(function (resolve, reject) {
       if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { reject(new Error('Use a JPEG, PNG or WebP photo.')); return; }
@@ -326,6 +356,7 @@
     api: api, imageUrl: imageUrl, money: money, when: when, el: el, stars: stars,
     token: token, setToken: setToken, browserId: browserId, signInBox: signInBox,
     cart: cart, saveCart: saveCart, addToCart: addToCart, GROUPS: GROUPS, optionKey: optionKey, optionExtra: optionExtra,
-    optionWords: optionWords, lowestPrice: lowestPrice, hasOptions: hasOptions, shrinkPhoto: shrinkPhoto, cartCount: cartCount, updateCartBadges: updateCartBadges
+    optionWords: optionWords, lowestPrice: lowestPrice, hasOptions: hasOptions, shrinkPhoto: shrinkPhoto, cartCount: cartCount, updateCartBadges: updateCartBadges,
+    deliveryFee: deliveryFee, lowestDelivery: lowestDelivery, deliveryLine: deliveryLine, savedRegion: savedRegion, saveRegion: saveRegion
   };
 })();
