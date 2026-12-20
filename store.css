@@ -122,17 +122,28 @@ label.check input { width: 20px; min-height: 20px; height: 20px; margin: 0; acce
 .empty { text-align: center; padding: 60px 20px; color: var(--ink-soft); }
 .more-btn { display: block; margin: 22px auto 0; min-width: 220px; }
 .more-btn[hidden] { display: none; }
-/* phones: three small cards a row (two on very narrow phones), so more of the shop fits on the screen */
+.product .from { font-size: 11.5px; color: var(--ink-soft); margin-top: 2px; }
+.product .rating-num { color: var(--ink-soft); letter-spacing: 0; }
+.swatches { display: flex; align-items: center; gap: 5px; padding: 7px 11px 0; flex-wrap: wrap; }
+.swatches .dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.18); box-sizing: border-box; }
+.swatches .more { font-size: 11.5px; color: var(--ink-soft); }
+/* phones (owner 2026-12-20): one product a row - photo and colour dots on the left, the words on the right */
 @media (max-width: 560px) {
-  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .product .body { padding: 6px 7px 8px; gap: 2px; }
-  .product .name { font-size: 12.5px; }
-  .product .price { font-size: 13px; }
-  .product .rating { font-size: 10.5px; letter-spacing: 0; }
-  .product .tag { font-size: 10px; padding: 1px 5px; }
+  .grid { grid-template-columns: 1fr; gap: 10px; }
+  .product { flex-direction: row; align-items: flex-start; gap: 14px; padding: 12px; border-radius: 14px; }
+  .product:hover { transform: none; }
+  .product .pic-col { flex: 0 0 116px; width: 116px; }
+  .product .pic { border-radius: 10px; }
+  .product .swatches { justify-content: center; padding: 8px 0 0; }
+  .product .body { padding: 2px 0 0; gap: 3px; min-width: 0; }
+  .product .name { font-size: 15.5px; font-weight: 700; -webkit-line-clamp: 3; line-clamp: 3; }
+  .product .rating { font-size: 13px; }
+  .product .from { font-size: 12.5px; margin-top: 4px; }
+  .product .price { font-size: 21px; font-weight: 800; }
+  .product .was-price { font-size: 13px; }
 }
 @media (max-width: 340px) {
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .product .pic-col { flex-basis: 92px; width: 92px; }
 }
 
 /* one product */

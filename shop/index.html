@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
 <title>Shop | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=10">
+<link rel="stylesheet" href="/store.css?v=11">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -61,6 +61,38 @@
     if (!p.in_stock) return el('span', { class: 'tag out', text: 'Sold out' });
     if (p.few_left) return el('span', { class: 'tag', text: 'Only ' + p.few_left + ' left' });
     return null;
+  }
+  /** A dot colour for a colour choice the owner typed ("Mint green", "Phantom Black", "Sky blue"), or null when unknown. */
+  var COLOUR_WORDS = { mint: '#98e0c2', cream: '#efe6d2', graphite: '#4a4b52', midnight: '#1f2937', starlight: '#f2ead9', titanium: '#8a8a8f',
+    champagne: '#e9d8b4', bronze: '#a97142', burgundy: '#7f1d2d', rosegold: '#e8b7a6', spacegrey: '#5b5d63', spacegray: '#5b5d63', phantomblack: '#1c1c1e', pinkgold: '#e8c4b8' };
+  function swatchColour(label) {
+    var words = String(label || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+    var joined = words.join('');
+    if (COLOUR_WORDS[joined]) return COLOUR_WORDS[joined];
+    for (var i = 0; i < words.length; i++) if (COLOUR_WORDS[words[i]]) return COLOUR_WORDS[words[i]];
+    var tries = [joined].concat(words.slice().reverse());
+    for (var j = 0; j < tries.length; j++) if (window.CSS && CSS.supports && CSS.supports('color', tries[j])) return tries[j];
+    return null;
+  }
+  /** Coloured dots under a product's photo in the list: up to 4, then "+3" (like phone shops show their colours). */
+  function swatches(p) {
+    var colours = (p.options || {}).colour || [];
+    if (colours.length < 2) return null;
+    var dots = [];
+    colours.forEach(function (c) {
+      var col = swatchColour(c.label);
+      if (col && dots.length < 4) { var d = el('span', { class: 'dot', title: c.label }); d.style.background = col; dots.push(d); }
+    });
+    var rest = colours.length - dots.length;
+    if (rest > 0) dots.push(el('span', { class: 'more', text: dots.length ? '+' + rest : colours.length + ' colours' }));
+    return el('div', { class: 'swatches', 'aria-label': colours.length + ' colours' }, dots);
+  }
+  /** True when the customer's choices change the price (e.g. 256GB costs more), so the list says "Starting at". */
+  function pricesVary(p) {
+    return S.GROUPS.some(function (g) {
+      var c = (p.options || {})[g[0]] || [];
+      return c.some(function (o) { return o.extra_cents !== c[0].extra_cents; });
+    });
   }
   /** How much a discount takes off a usual price, in whole percent (at least 1): the price now and the usual one. */
   function percentOff(now, was) {
@@ -166,14 +198,18 @@
           return;
         }
         shown.slice(0, limit).forEach(function (p) {
+          // (owner 2026-12-20) on phones one product a row: photo + colour dots on the left; name, stars, "Starting at", price on the right
+          var low = S.lowestPrice(p);
           grid.appendChild(el('a', { class: 'card product', href: '#/p/' + p.id }, [
-            el('div', { class: 'pic' }, [picture(p.images[0], p.name)]),
+            el('div', { class: 'pic-col' }, [el('div', { class: 'pic' }, [picture(p.images[0], p.name)]), swatches(p)]),
             el('div', { class: 'body' }, [
               el('span', { class: 'name', text: p.name }),
-              el('span', { class: 'price', text: S.hasOptions(p) && S.lowestPrice(p) !== p.price_cents ? 'From ' + S.money(S.lowestPrice(p)) : S.money(S.lowestPrice(p)) }),
-              p.was_price_cents ? el('span', { class: 'was-price' }, [el('s', { text: S.money(S.lowestPrice(p) - p.price_cents + p.was_price_cents) }), el('span', { class: 'off', text: ' -' + percentOff(S.lowestPrice(p), S.lowestPrice(p) - p.price_cents + p.was_price_cents) + '%' })]) : null,
+              p.reviews ? el('span', { class: 'rating', title: p.rating + ' out of 5 from ' + p.reviews + (p.reviews === 1 ? ' review' : ' reviews') }, [
+                S.stars(p.rating), el('span', { class: 'rating-num', text: ' ' + p.rating + '/5 (' + Number(p.reviews).toLocaleString('en-KE') + ')' })]) : null,
+              pricesVary(p) ? el('span', { class: 'from', text: 'Starting at' }) : null,
+              el('span', { class: 'price', text: S.money(low) }),
+              p.was_price_cents ? el('span', { class: 'was-price' }, [el('s', { text: S.money(low - p.price_cents + p.was_price_cents) }), el('span', { class: 'off', text: ' -' + percentOff(low, low - p.price_cents + p.was_price_cents) + '%' })]) : null,
               el('span', { class: 'ship-note', text: 'Shipping included' }),
-              p.reviews ? el('span', { class: 'rating', title: p.rating + ' out of 5 from ' + p.reviews + (p.reviews === 1 ? ' review' : ' reviews'), text: S.stars(p.rating) + ' ' + p.rating + ' (' + p.reviews + ')' }) : null,
               p.sold ? el('span', { class: 'sold-note', text: p.sold + ' bought' }) : null,
               stockTag(p)
             ])
