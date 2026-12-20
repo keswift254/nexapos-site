@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#4f46e5">
-<title>My account | NexaPOS</title>
-<link rel="stylesheet" href="/store.css?v=10">
+<title>Account | NexaPOS</title>
+<link rel="stylesheet" href="/store.css?v=13">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -20,7 +20,7 @@
     <nav class="site" aria-label="Main navigation">
       <a href="/shop/">Shop</a>
       <a href="/account/#downloads">Downloads</a>
-      <a href="/account/" class="on">My account</a>
+      <a href="/account/" class="on">Account</a>
       <a href="/shop/#/cart" class="cart-link" aria-label="Cart" title="Cart"><svg class="cart-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L21 7.5H6.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span class="count" data-cart-count hidden>0</span></a>
     </nav>
   </div>
@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap">&copy; 2026 NexaPOS &middot; <a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></div></footer>
 
-<script src="/store.js?v=8"></script>
+<script src="/store.js?v=9"></script>
 <script>
 (function () {
   'use strict';
@@ -71,8 +71,9 @@
       view.appendChild(el('p', { class: 'soft', style: 'margin-top:14px' }, [document.createTextNode('New to NexaPOS? '), el('a', { href: '/#get-started', text: 'Register on the home page' }), document.createTextNode(' to get the download.')]));
       return;
     }
-    view.appendChild(el('h1', { text: 'My account' }));
+    view.appendChild(el('h1', { text: 'Account' }));
     view.appendChild(el('p', { class: 'soft', text: 'Follow your shop orders, pay for them and review what was delivered.' }));
+    // (owner 2026-12-21) one box signs in AND signs up: email + an emailed code (password / authenticator optional, later)
     view.appendChild(S.signInBox(function () { start(); }));
   }
 
@@ -101,13 +102,13 @@
     clearTimeout(watch);
     clear();
     view.appendChild(el('div', { class: 'row', style: 'justify-content:space-between' }, [
-      el('div', {}, [el('h1', { text: 'My account' }), el('p', { class: 'soft', style: 'margin:0', text: me.email })]),
+      el('div', {}, [el('h1', { text: 'Account' }), el('p', { class: 'soft', style: 'margin:0', text: me.email })]),
       el('button', { class: 'btn small', type: 'button', text: 'Sign out', onclick: function () { S.api('store_sign_out', { auth: true, body: {} }).then(function () { S.setToken(null); banner = null; start(); }); } })
     ]));
     if (banner) view.appendChild(el('p', { class: 'note ' + banner.kind, style: 'margin-top:14px', text: banner.text }));
     var tabs = el('div', { class: 'tabs', role: 'tablist' });
     var body = el('div', {});
-    [['orders', 'Orders'], ['reviews', 'Reviews'], ['details', 'Delivery address'], ['profile', 'My profile'], ['downloads', 'POS downloads']].forEach(function (t) {
+    [['orders', 'Orders'], ['reviews', 'Reviews'], ['details', 'Delivery address'], ['profile', 'My profile'], ['security', 'Security & sign in'], ['downloads', 'POS downloads']].forEach(function (t) {
       tabs.appendChild(el('button', { type: 'button', role: 'tab', class: tab === t[0] ? 'on' : '', 'aria-selected': tab === t[0] ? 'true' : 'false', text: t[1], onclick: function () {
         tab = t[0]; banner = null;
         history.replaceState(null, '', tab === 'downloads' ? '/account/#downloads' : '/account/');
@@ -116,7 +117,7 @@
     });
     view.appendChild(tabs);
     view.appendChild(body);
-    if (tab === 'orders') orders(body); else if (tab === 'reviews') reviews(body); else if (tab === 'profile') profile(body); else if (tab === 'downloads') downloads(body); else details(body);
+    if (tab === 'orders') orders(body); else if (tab === 'reviews') reviews(body); else if (tab === 'profile') profile(body); else if (tab === 'security') body.appendChild(security()); else if (tab === 'downloads') downloads(body); else details(body);
   }
 
   function problemIn(box, r) {
@@ -496,7 +497,7 @@
     box.appendChild(form);
   }
 
-  // ---- my profile: username, email, security and sign in --------------------------------------------------------------
+  // ---- my profile: username and email (security and sign in: its own tab) --------------------------------------------------------------
   function profile(box) {
     box.appendChild(el('div', { class: 'card', style: 'max-width:520px' }, [
       el('h2', { style: 'margin:4px 0 8px;font-size:18px', text: 'My profile' }),
@@ -504,11 +505,10 @@
         el('span', { class: 'soft small', style: 'display:block', text: 'Your reviews show it partly hidden (' + (me.username.length <= 4 ? me.username.slice(0, 1) + '•••' : me.username.slice(0, 2) + '•••' + me.username.slice(-2)) + '); never your email or name.' })]) : null,
       el('p', {}, [el('span', { class: 'soft small', text: 'Your email' }), el('br'), el('strong', { text: me.email })])
     ]));
-    box.appendChild(security());
   }
 
   function security() {
-    var card = el('div', { class: 'card', style: 'max-width:520px;margin-top:16px' });
+    var card = el('div', { class: 'card', style: 'max-width:520px' });   // (owner 2026-12-21) its own tab now
     function msg() { return el('p', { class: 'msg', role: 'status' }); }
     function tell(node, kind, text) { node.className = 'msg' + (kind ? ' ' + kind : ''); node.textContent = text; }
     function call(action, body, button, out, done) {

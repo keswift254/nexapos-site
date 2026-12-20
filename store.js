@@ -161,10 +161,12 @@
    * answers totp_required and the box asks for its 6-digit code (or a backup code), then sends the same request again.
    * onDone(customer) once signed in.
    */
-  function signInBox(onDone, intro) {
+  function signInBox(onDone, intro, startMode) {
     var box = el('div', { class: 'card signin' });
     var message = el('p', { class: 'msg', role: 'status' });
-    var mode = 'password';            // password | code | reset
+    // (owner 2026-12-21) by default people sign in OR sign up with just their email and an emailed 4-digit code (the first code
+    // makes the account); a password and the authenticator are optional, under Account > Security & sign in
+    var mode = 'code';                // code | password | reset
     var pending = null;               // the request waiting for the authenticator code
     function say(kind, text) { message.className = 'msg' + (kind ? ' ' + kind : ''); message.textContent = text; }
     function finish(data) { setToken(data.token); onDone(data.customer); }
@@ -181,14 +183,15 @@
       el('button', { class: 'btn primary', type: 'submit', text: 'Sign in' }),
       el('p', { class: 'small' }, [link('Forgot password?', function () { show('reset'); }), ' · ', link('Email me a code instead', function () { show('code'); })])
     ]);
-    var sendStep = el('form', { class: 'step', hidden: true }, [
-      el('button', { class: 'btn primary', type: 'submit', text: 'Send me a code' }),
-      el('p', { class: 'small' }, [link('Sign in with my password', function () { show('password'); })])
-    ]);
-    var newPasswordRow = el('div', {}, [el('label', { for: 'signin-new-password', text: 'Your new password (at least 8 characters)' }), newPassword]);
+    var sendButton = el('button', { class: 'btn primary', type: 'submit', text: 'Email me a code' });
+    var backLink = link('Sign in with a password instead', function () { show(mode === 'reset' ? 'code' : 'password'); });
+    var sendStep = el('form', { class: 'step', hidden: true }, [sendButton, el('p', { class: 'small' }, [backLink])]);
+    var newPasswordLabel = el('label', { for: 'signin-new-password', text: 'Your new password (at least 8 characters)' });
+    var newPasswordRow = el('div', {}, [newPasswordLabel, newPassword]);
+    var codeButton = el('button', { class: 'btn primary', type: 'submit', text: 'Sign in' });
     var codeStep = el('form', { class: 'step', hidden: true }, [
       el('label', { for: 'signin-code', text: 'The 4-digit code we emailed you' }), codeInput, newPasswordRow,
-      el('button', { class: 'btn primary', type: 'submit', text: 'Sign in' }),
+      codeButton,
       el('p', { class: 'small' }, [link('Send another code', function () { codeStep.hidden = true; sendStep.hidden = false; say('', ''); })])
     ]);
     var totpStep = el('form', { class: 'step', hidden: true }, [
@@ -197,6 +200,8 @@
       el('p', { class: 'small' }, [link('Start again', function () { show(mode); })])
     ]);
     var title = el('h2', { text: 'Sign in' });
+    var introDefault = intro || 'Enter your email and we send you a 4-digit code. New here? The same code creates your account - no password needed.';
+    var introText = el('p', { class: 'soft', text: introDefault });
 
     function show(next) {
       mode = next; pending = null;
@@ -204,7 +209,10 @@
       sendStep.hidden = next === 'password';
       codeStep.hidden = true; totpStep.hidden = true;
       newPasswordRow.hidden = next !== 'reset';
-      title.textContent = next === 'reset' ? 'Set a new password' : 'Sign in';
+      title.textContent = next === 'reset' ? 'Set a new password' : next === 'password' ? 'Sign in with your password' : 'Sign in or create an account';
+      introText.textContent = next === 'code' ? introDefault : next === 'password' ? 'For accounts that have set a password under Account > Security & sign in.' : '';
+      backLink.textContent = next === 'reset' ? 'Back to signing in' : 'Sign in with a password instead';
+      codeButton.textContent = next === 'reset' ? 'Save the password and sign in' : 'Continue';
       say('', next === 'reset' ? 'We email you a code; with it you choose a new password.' : '');
     }
 
@@ -246,11 +254,12 @@
     codeStep.addEventListener('submit', function (e) {
       e.preventDefault();
       var body = { email: emailInput.value.trim(), browser_id: browserId(), code: codeInput.value.trim() };
-      if (mode === 'reset') {
+      var choosing = mode === 'reset';
+      if (choosing) {
         if (newPassword.value.length < 8) { say('err', 'Use a password of at least 8 characters.'); return; }
         body.password = newPassword.value;
       }
-      send(mode === 'reset' ? 'store_reset_password' : 'store_sign_in', body, codeStep.querySelector('button'));
+      send(choosing ? 'store_reset_password' : 'store_sign_in', body, codeButton);
     });
     totpStep.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -263,7 +272,7 @@
     });
 
     box.appendChild(title);
-    box.appendChild(el('p', { class: 'soft', text: intro || 'Sign in with your password, or with a 4-digit code we email you.' }));
+    box.appendChild(introText);
     box.appendChild(el('label', { for: 'signin-email', text: 'Your email' }));
     box.appendChild(emailInput);
     box.appendChild(passwordStep);
@@ -278,7 +287,7 @@
       var step = !passwordStep.hidden ? passwordStep : !sendStep.hidden ? sendStep : null;
       if (step) step.querySelector('button').click();
     });
-    show('password');
+    show(startMode === 'password' ? 'password' : 'code');
     return box;
   }
 
