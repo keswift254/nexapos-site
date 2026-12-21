@@ -267,13 +267,42 @@ body.lb-open { overflow: hidden; }
 .code-list { font-family: ui-monospace, Consolas, monospace; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); margin: 8px 0; }
 .key-words { font-family: ui-monospace, Consolas, monospace; font-size: 15px; letter-spacing: 0.5px; word-break: break-all; }
 .qr-img { display: block; width: 220px; height: 220px; margin: 4px 0 0; padding: 8px; background: #fff; border-radius: 10px; }
-.receipt { max-width: 560px; }
-.receipt-head { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--border); padding-bottom: 12px; margin-bottom: 12px; }
-.receipt-brand { font-size: 20px; }
+.receipt { max-width: 600px; padding: 0 !important; overflow: hidden; }
+/* (owner 2026-12-21) the receipt's look: an indigo band, a PAID badge, the details, an items table, payment and delivery */
+.rc-band { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 20px; background: #4f46e5; color: #fff; }
+.rc-brand { display: flex; align-items: center; gap: 10px; }
+.rc-brand strong, .rc-title strong { font-size: 18px; letter-spacing: 0.5px; }
+.rc-title { text-align: right; }
+.rc-title strong { letter-spacing: 3px; }
+.rc-logo { width: 38px; height: 38px; border-radius: 10px; background: #fff; color: #4f46e5; font-weight: 800; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; }
+.rc-sub { font-size: 12px; opacity: 0.85; }
+.rc-body { padding: 16px 20px 20px; }
+.rc-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.rc-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: 1px; background: #dcfce7; color: #166534; }
+.rc-badge.part { background: #fef3c7; color: #92400e; }
+.rc-meta { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px dashed var(--border); font-size: 14px; }
+.rc-meta dt { color: var(--ink-soft); }
+.rc-meta dd { margin: 0; overflow-wrap: anywhere; }
+.rc-items { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rc-items th { text-align: left; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); padding: 6px 6px 6px 0; border-bottom: 1px solid var(--border); }
+.rc-items td { padding: 9px 6px 9px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.rc-items .num { text-align: right; white-space: nowrap; padding-right: 0; padding-left: 8px; }
+.rc-items .rc-extra td { color: var(--ink-soft); }
+.rc-items tfoot td { border-bottom: 0; padding-top: 12px; font-weight: 800; font-size: 17px; }
+.rc-pay { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
+.rc-label { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 4px; }
+.rc-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 14px; }
+.rc-row span:last-child { white-space: nowrap; }
+.rc-row.paid { font-weight: 800; color: #15803d; }
+.rc-row.left { font-weight: 800; color: #b45309; }
+.rc-ship { margin-top: 14px; font-size: 14px; line-height: 1.5; }
+.rc-thanks { text-align: center; margin: 18px 0 0; font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 480px) { .rc-band, .rc-body { padding-left: 14px; padding-right: 14px; } .rc-items { font-size: 13px; } }
 @media print {
   header.site, footer.site, .no-print, .nxc { display: none !important; }
   body { background: #fff !important; }
-  .receipt { box-shadow: none !important; border: 0 !important; max-width: none; background: #fff !important; color: #000 !important; }
+  .receipt { box-shadow: none !important; border: 1px solid #ddd !important; max-width: none; background: #fff !important; color: #000 !important; }
+  .rc-band, .rc-badge, .rc-pay, .rc-logo { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 footer.site { border-top: 1px solid var(--border); padding: 24px 0; font-size: 14px; color: var(--ink-soft); }

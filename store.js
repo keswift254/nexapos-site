@@ -351,6 +351,30 @@
     }
     return { chosen: true, fee: fee };
   }
+  /**
+   * (owner 2026-12-21: "delivery town is automatically selected from what is written at the address") The place on the
+   * list that the customer wrote: the Town box first, then the address; whole words, any letter case, apostrophes ignored
+   * ("Moi's Bridge" = "mois bridge"). In one text the place written LAST wins (Kenyan addresses end with the town), the
+   * longer name on a tie ("Kahawa West" over "Kahawa"). Returns the name as on the list, or '' when none is written.
+   */
+  function placeInText(names, texts) {
+    function words(t) { return ' ' + String(t || '').toLowerCase().replace(/['\u2019`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
+    for (var i = 0; i < texts.length; i++) {
+      var text = words(texts[i]);
+      if (text === '  ') continue;
+      var best = '', bestEnd = -1;
+      for (var j = 0; j < names.length; j++) {
+        var name = words(names[j]);
+        if (name === '  ') continue;
+        var at = text.lastIndexOf(name);
+        if (at === -1) continue;
+        var end = at + name.length;
+        if (end > bestEnd || (end === bestEnd && names[j].length > best.length)) { best = names[j]; bestEnd = end; }
+      }
+      if (best) return best;
+    }
+    return '';
+  }
   /** The county of a town on the shop's list, or null. */
   function townCounty(delivery, town) {
     var groups = (delivery && delivery.towns) || [];
@@ -448,6 +472,7 @@
     conditionWords: conditionWords, pairExtra: pairExtra, hasPairs: hasPairs,
     optionWords: optionWords, lowestPrice: lowestPrice, hasOptions: hasOptions, shrinkPhoto: shrinkPhoto, cartCount: cartCount, updateCartBadges: updateCartBadges,
     searchWords: searchWords, searchScore: searchScore,
-    deliveryFee: deliveryFee, lowestDelivery: lowestDelivery, deliveryLine: deliveryLine, savedRegion: savedRegion, saveRegion: saveRegion
+    deliveryFee: deliveryFee, lowestDelivery: lowestDelivery, deliveryLine: deliveryLine, savedRegion: savedRegion, saveRegion: saveRegion,
+    placeInText: placeInText
   };
 })();

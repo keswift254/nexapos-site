@@ -12,7 +12,7 @@
 <title>Shop | NexaPOS</title>
 <link rel="preconnect" href="https://license.nexapos.cc" crossorigin>
 <link rel="preconnect" href="https://license.nexapos.cc">
-<link rel="stylesheet" href="/store.css?v=18">
+<link rel="stylesheet" href="/store.css?v=19">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -34,7 +34,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=14"></script>
+<script src="/store.js?v=15"></script>
 <script>
 (function () {
   'use strict';
@@ -555,6 +555,8 @@
     if (c.delivery) region.appendChild(el('option', { value: c.delivery.other, text: c.delivery.other + ' (not on the list)' }));
     region.value = S.savedRegion();
     if (region.selectedIndex < 0) region.value = '';
+    var regionTouched = false;
+    var picked = el('span', { class: 'ship-note', text: 'Picked from your address. Change it if it is not right.', hidden: true });
     function delivery() { return S.deliveryFee(c.delivery, region.value, kinds); }
     // (owner 2026-12-21) a coupon the owner gave this account: its amount comes off the order
     var coupon = null;
@@ -659,7 +661,21 @@
       mpesaWrap.hidden = pay !== 'mpesa';
       send.textContent = sendWords();
     }
-    region.addEventListener('change', function () { S.saveRegion(region.value); refresh(); });
+    region.addEventListener('change', function () { regionTouched = true; picked.hidden = true; S.saveRegion(region.value); refresh(); });
+    // (owner 2026-12-21) the delivery town follows what is written in the address (the Town box first), until the customer
+    // chooses one in the list themselves; it is not remembered for next time unless they choose it
+    function pickFromAddress(first) {
+      if (regionTouched) return;
+      var names = [].slice.call(region.options).map(function (o) { return o.value; }).filter(function (v) { return v && v !== (c.delivery && c.delivery.other); });
+      var found = S.placeInText(names, [town.input.value, address.input.value]);
+      if (!found || found === region.value) return;
+      region.value = found;
+      picked.hidden = false;
+      if (first !== true) refresh();   // on opening, the totals are drawn once everything is built
+    }
+    town.input.addEventListener('input', pickFromAddress);
+    address.input.addEventListener('input', pickFromAddress);
+    if (!region.value) pickFromAddress(true);
     hooks.changed = refresh;
     if (promptOn) payChoices.push(choice('mpesa', 'Pay now with M-Pesa', 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and the order is paid.'));
     if (paystackOn) payChoices.push(choice('paystack', 'Pay now with Paystack', 'Card or M-Pesa on Paystack\'s secure page.'));
@@ -668,7 +684,7 @@
       el('h2', { text: 'Delivery' }),
       el('p', { class: 'soft small', text: 'Signed in as ' + me.email }),
       summary, fieldsBox,
-      el('label', { for: 'd-region', text: 'Delivery town (for the last-mile delivery fee)' }), region
+      el('label', { for: 'd-region', text: 'Delivery town (for the last-mile delivery fee)' }), region, picked
     ].concat(notes.nodes, [
       el('h2', { text: 'Payment', style: 'margin-top:22px' }),
       confirmNote,
