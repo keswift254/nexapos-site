@@ -38,6 +38,14 @@ header.site .wrap { display: flex; align-items: center; justify-content: space-b
 nav.site { display: flex; align-items: center; gap: 18px; font-size: 15px; }
 nav.site a { color: var(--ink-soft); text-decoration: none; font-weight: 500; }
 nav.site a:hover, nav.site a.on { color: var(--ink); }
+/* (owner 2026-12-21) "make the shop labels outstanding and clickable": Shop is a bright button on every page */
+nav.site a.nav-shop { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border-radius: 999px; font-size: 15px; font-weight: 700;
+  color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-dark)); box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35);
+  cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+nav.site a.nav-shop:hover, nav.site a.nav-shop.on { color: #fff; }
+nav.site a.nav-shop:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(79, 70, 229, 0.45); }
+nav.site a.nav-shop:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
+@media (max-width: 600px) { nav.site a.nav-shop { padding: 8px 15px; font-size: 14px; } }
 .cart-link { position: relative; display: inline-flex; align-items: center; gap: 6px; }
 .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 
