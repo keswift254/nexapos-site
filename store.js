@@ -390,7 +390,7 @@
   function deliveryLine(o) {
     if (!o.delivery_region && (o.delivery_fee_cents === null || o.delivery_fee_cents === undefined)) return null;
     var where = o.delivery_region && o.delivery_region !== 'Somewhere else' ? ' (' + o.delivery_region + ')' : '';
-    return ['Last-mile delivery' + where, o.delivery_fee_pending ? 'told when we confirm' : money(o.delivery_fee_cents)];
+    return ['Last-mile delivery' + where, o.delivery_fee_pending ? (o.receipt ? 'invoice to follow' : 'told when we confirm') : money(o.delivery_fee_cents)];
   }
   function savedRegion() { try { return localStorage.getItem(REGION_KEY) || ''; } catch (e) { return ''; } }
   function saveRegion(region) { try { localStorage.setItem(REGION_KEY, region); } catch (e) { /* private mode */ } }

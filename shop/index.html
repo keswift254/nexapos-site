@@ -34,7 +34,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=15"></script>
+<script src="/store.js?v=16"></script>
 <script>
 (function () {
   'use strict';
@@ -649,14 +649,11 @@
         if (coupon.amount_cents >= itemsTotal() + (d.fee || 0)) { couponMsg.className = 'msg small err'; couponMsg.textContent = 'Coupon ' + coupon.code + ' takes ' + S.money(coupon.amount_cents) + ' off: use it on an order of more than that.'; }
       }
       totalText.textContent = S.money(total()) + (d.chosen && d.fee === null ? ' + delivery' : '');
-      var confirmFirst = d.chosen && d.fee === null;
-      confirmNote.hidden = !confirmFirst;
-      confirmNote.textContent = confirmFirst ? 'We confirm the delivery fee to ' + (region.value === c.delivery.other ? 'your place' : region.value) + ' with you first: send an order request and we reply with the fee and the payment details.' : '';
-      payChoices.forEach(function (label) {
-        var value = label.getAttribute('data-pay');
-        label.hidden = confirmFirst && value !== 'request';
-      });
-      if (confirmFirst) pay = 'request'; else pay = chosenPay;
+      // (owner 2026-12-21) a delivery fee we still confirm: pay for the items now, the delivery fee is invoiced later
+      var feeLater = d.chosen && d.fee === null;
+      confirmNote.hidden = !feeLater;
+      confirmNote.textContent = feeLater ? 'We confirm the delivery fee to ' + (region.value === c.delivery.other ? 'your place' : region.value) + '. You can pay for the items now: we then send you an invoice for the delivery, to pay on your order. Or send an order request and we reply with the fee first.' : '';
+      pay = chosenPay;
       payChoices.forEach(function (label) { var radio = label.querySelector('input'); radio.checked = radio.value === pay; });
       mpesaWrap.hidden = pay !== 'mpesa';
       send.textContent = sendWords();
