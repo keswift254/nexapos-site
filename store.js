@@ -393,6 +393,51 @@
     });
   }
 
+  // ---- search (owner 2026-12-21: "I searched iPhone 12 and the most correct product was not shown") ----------------
+  // Capitals and spaces do not matter and letters and numbers count as separate words ("flip 5", "flip5", "samsung flip" all
+  // find "SAMSUNG GALAXY Z FLIP5"). Every word typed must be found in the name, description or choices: at the start of a
+  // word of the item, or (4 letters or more) inside one ("phone" finds "smartphone"). The items found are then ranked: a
+  // word that is a whole word of the NAME counts most, the words typed together in the name ("iphone 12") most of all, and
+  // a number only partly matched ("12" in "128GB") counts least - so "iPhone 12" puts the iPhone 12 first, not an iPhone 13
+  // that comes in 128GB.
+  function searchNorm(text) {
+    return String(text || '').toLowerCase().replace(/([a-z])([0-9])/g, '$1 $2').replace(/([0-9])([a-z])/g, '$1 $2').replace(/[^a-z0-9%]+/g, ' ').trim();
+  }
+  function searchWords(text) { return searchNorm(text).split(' ').filter(Boolean); }
+  /** The words of an item that search looks at (worked out once per item). */
+  function searchIndex(product) {
+    var labels = GROUPS.map(function (g) { return ((product.options || {})[g[0]] || []).map(function (o) { return o.label; }).join(' '); }).join(' ');
+    var name = searchNorm(product.name);
+    var rest = searchNorm(product.description + ' ' + labels);
+    return { name: name.split(' ').filter(Boolean), rest: rest.split(' ').filter(Boolean), nameText: ' ' + name + ' ', restText: ' ' + rest + ' ' };
+  }
+  function wordScore(w, tokens, text, inName) {
+    var digits = /^[0-9]+$/.test(w), best = 0;
+    for (var i = 0; i < tokens.length; i++) {
+      var t = tokens[i];
+      if (t === w) return inName ? 10 : 3;
+      if (t.indexOf(w) === 0) best = Math.max(best, digits ? (inName ? 2 : 0.5) : (inName ? 6 : 2));
+    }
+    if (!best && w.length >= 4 && text.indexOf(w) !== -1) best = inName ? 3 : 1;
+    return best;
+  }
+  /** How well an item fits the words typed: 0 = it does not (one word is missing), higher = a better fit. */
+  function searchScore(product, words) {
+    if (!words.length) return 1;
+    var ix = product._search || (product._search = searchIndex(product));
+    var total = 0, allInName = true;
+    for (var i = 0; i < words.length; i++) {
+      var inName = wordScore(words[i], ix.name, ix.nameText, true);
+      var other = inName ? 0 : wordScore(words[i], ix.rest, ix.restText, false);
+      if (!inName && !other) return 0;
+      if (inName < 10) allInName = false;
+      total += inName || other;
+    }
+    if (allInName) total += 10;
+    if (words.length > 1 && ix.nameText.indexOf(' ' + words.join(' ') + ' ') !== -1) total += 20;
+    return total;
+  }
+
   document.addEventListener('DOMContentLoaded', updateCartBadges);
   window.addEventListener('storage', function (e) { if (e.key === CART_KEY) updateCartBadges(); });
 
@@ -402,6 +447,7 @@
     cart: cart, saveCart: saveCart, addToCart: addToCart, GROUPS: GROUPS, optionKey: optionKey, optionExtra: optionExtra,
     conditionWords: conditionWords, pairExtra: pairExtra, hasPairs: hasPairs,
     optionWords: optionWords, lowestPrice: lowestPrice, hasOptions: hasOptions, shrinkPhoto: shrinkPhoto, cartCount: cartCount, updateCartBadges: updateCartBadges,
+    searchWords: searchWords, searchScore: searchScore,
     deliveryFee: deliveryFee, lowestDelivery: lowestDelivery, deliveryLine: deliveryLine, savedRegion: savedRegion, saveRegion: saveRegion
   };
 })();

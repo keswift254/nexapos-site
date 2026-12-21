@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=13"></script>
+<script src="/store.js?v=14"></script>
 <script>
 (function () {
   'use strict';
@@ -40,7 +40,8 @@
   var view = document.getElementById('view');
   var params = new URLSearchParams(window.location.search);
   var banner = null;      // a note shown once at the top (order placed, payment back from Paystack)
-  var tab = location.hash === '#downloads' ? 'downloads' : 'orders';
+  // (2026-12-21) the review email links to /account/#reviews: that tab opens (after signing in, too)
+  var tab = location.hash === '#downloads' ? 'downloads' : location.hash === '#reviews' ? 'reviews' : 'orders';
   var me = null;
   var watch = null;       // re-checks orders waiting for an M-Pesa payment, so a matched payment shows by itself
 
@@ -111,7 +112,7 @@
     [['orders', 'Orders'], ['reviews', 'Reviews'], ['details', 'Delivery address'], ['profile', 'My profile'], ['security', 'Security & sign in'], ['downloads', 'Point of sale Downloads']].forEach(function (t) {
       tabs.appendChild(el('button', { type: 'button', role: 'tab', class: tab === t[0] ? 'on' : '', 'aria-selected': tab === t[0] ? 'true' : 'false', text: t[1], onclick: function () {
         tab = t[0]; banner = null;
-        history.replaceState(null, '', tab === 'downloads' ? '/account/#downloads' : '/account/');
+        history.replaceState(null, '', tab === 'downloads' ? '/account/#downloads' : tab === 'reviews' ? '/account/#reviews' : '/account/');
         draw();
       } }));
     });
@@ -740,6 +741,7 @@
   // the Downloads link in the menu, while already on this page
   window.addEventListener('hashchange', function () {
     if (location.hash === '#downloads' && tab !== 'downloads') { tab = 'downloads'; banner = null; if (me && S.token()) draw(); else signedOut(); }
+    else if (location.hash === '#reviews' && tab !== 'reviews') { tab = 'reviews'; banner = null; if (me && S.token()) draw(); else signedOut(); }
   });
 
   start();
