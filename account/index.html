@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#4f46e5">
 <title>Account | NexaPOS</title>
 <link rel="preconnect" href="https://license.nexapos.cc" crossorigin>
-<link rel="stylesheet" href="/store.css?v=18">
+<link rel="stylesheet" href="/store.css?v=20">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
   <div class="wrap">
     <div class="brand-wrap"><a class="brand" href="/shop/" aria-label="NexaPOS shop"><span class="dot"></span> NexaPOS</a><a class="switch-site" href="/">&larr; Back to POS</a></div>
     <nav class="site" aria-label="Main navigation">
-      <a href="/shop/">Shop</a>
+      <a href="/shop/#/" class="nav-shop" title="Go to the shop"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 8h12l-1 12H7L6 8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Shop</a>
       <a href="/account/" class="on">Account</a>
       <a href="/shop/#/cart" class="cart-link" aria-label="Cart" title="Cart"><svg class="cart-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L21 7.5H6.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span class="count" data-cart-count hidden>0</span></a>
     </nav>
@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=14"></script>
+<script src="/store.js?v=16"></script>
 <script>
 (function () {
   'use strict';
@@ -220,40 +220,54 @@
       el('button', { class: 'btn small', type: 'button', text: '← Back to my orders', onclick: function () { draw(); } }),
       el('button', { class: 'btn primary small', type: 'button', text: 'Print or save as PDF', onclick: function () { window.print(); } })
     ]));
+    // (owner 2026-12-21 "the receipts ... too plain") a branded receipt: header with the PAID badge, the details, an items
+    // table, the payment, where it goes; prints on one clean page
+    var part = !!(r.payments && r.balance_cents > 0);
+    function cell(tag, text, cls) { return el(tag, { class: cls || null, text: text }); }
     var box = el('article', { class: 'card receipt' }, [
-      el('div', { class: 'receipt-head' }, [
-        el('div', {}, [el('strong', { class: 'receipt-brand', text: 'NexaPOS' }), el('div', { class: 'soft small', text: 'nexapos.cc' })]),
-        el('div', { style: 'text-align:right' }, [el('strong', { text: 'RECEIPT' }), el('div', { class: 'small', text: r.number })])
+      el('div', { class: 'rc-band' }, [
+        el('div', { class: 'rc-brand' }, [el('span', { class: 'rc-logo', text: 'N' }), el('div', {}, [el('strong', { text: 'NexaPOS' }), el('div', { class: 'rc-sub', text: 'nexapos.cc' })])]),
+        el('div', { class: 'rc-title' }, [el('strong', { text: 'RECEIPT' }), el('div', { class: 'rc-sub', text: r.number })])
       ]),
-      el('p', { class: 'small', text: 'Date: ' + S.when(r.paid_at) }),
-      el('p', { class: 'small', style: 'margin-top:-6px', text: 'Order: ' + o.number }),
-      el('p', { class: 'small', style: 'margin-top:-6px', text: 'Customer: ' + d.name + ' · ' + (me ? me.email : '') })
+      el('div', { class: 'rc-body' }, [
+        el('div', { class: 'rc-status' }, [el('span', { class: 'rc-badge' + (part ? ' part' : ''), text: part ? 'PART PAID' : 'PAID' }),
+          el('span', { class: 'soft small', text: part ? 'Thank you - the rest is shown below.' : 'Thank you for your order!' })]),
+        el('dl', { class: 'rc-meta' }, [
+          cell('dt', 'Date'), cell('dd', S.when(r.paid_at)),
+          cell('dt', 'Order'), cell('dd', o.number),
+          cell('dt', 'Customer'), cell('dd', d.name + (me ? ' · ' + me.email : '')),
+          cell('dt', 'Paid by'), cell('dd', r.payments ? (r.payments.length === 1 ? '1 payment' : r.payments.length + ' payments') : r.method + (r.reference ? ' (' + r.reference + ')' : ''))
+        ])
+      ])
     ]);
+    var body = box.querySelector('.rc-body');
+    var rows = el('tbody');
     o.items.forEach(function (i) {
-      box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
-        el('span', { text: i.quantity + ' × ' + i.name + ' @ ' + S.money(i.unit_price_cents) }), el('span', { text: S.money(i.line_total_cents) })
-      ]));
+      rows.appendChild(el('tr', {}, [cell('td', i.name), cell('td', String(i.quantity), 'num'), cell('td', S.money(i.unit_price_cents), 'num'), cell('td', S.money(i.line_total_cents), 'num')]));
     });
     var dl = S.deliveryLine(o);
-    if (dl) box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: dl[0] }), el('span', { text: dl[1] })]));
-    if (o.discount_cents > 0) box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: 'Coupon ' + o.coupon_code }), el('span', { text: '−' + S.money(o.discount_cents) })]));
-    box.appendChild(el('div', { class: 'total' }, [el('span', { text: 'Total' }), el('span', { text: S.money(o.total_cents) })]));
+    if (dl) rows.appendChild(el('tr', { class: 'rc-extra' }, [el('td', { colspan: '3', text: dl[0] }), cell('td', dl[1], 'num')]));
+    if (o.discount_cents > 0) rows.appendChild(el('tr', { class: 'rc-extra' }, [el('td', { colspan: '3', text: 'Coupon ' + o.coupon_code }), cell('td', '−' + S.money(o.discount_cents), 'num')]));
+    body.appendChild(el('table', { class: 'rc-items' }, [
+      el('thead', {}, [el('tr', {}, [cell('th', 'Item'), cell('th', 'Qty', 'num'), cell('th', 'Price', 'num'), cell('th', 'Amount', 'num')])]),
+      rows,
+      el('tfoot', {}, [el('tr', {}, [el('td', { colspan: '3', text: 'Total' }), cell('td', S.money(o.total_cents), 'num')])])
+    ]));
+    var pay = el('div', { class: 'rc-pay' }, [el('div', { class: 'rc-label', text: 'Payment' })]);
+    function payRow(label, amount, cls) { pay.appendChild(el('div', { class: 'rc-row' + (cls ? ' ' + cls : '') }, [el('span', { text: label }), el('span', { text: amount })])); }
     if (r.payments) {
       // (2026-12-21) paid in parts: each payment, then what is paid and what is left
-      r.payments.forEach(function (p, i) {
-        box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
-          el('span', { text: 'Payment ' + (i + 1) + ' · ' + S.when(p.at) + ' · ' + p.method + (p.reference ? ' (' + p.reference + ')' : '') }), el('span', { text: S.money(p.amount_cents) })
-        ]));
-      });
-      box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('strong', { text: 'Paid so far' }), el('strong', { text: S.money(r.amount_cents) })]));
-      box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: r.balance_cents > 0 ? 'Left to pay' : 'Fully paid' }), el('span', { text: r.balance_cents > 0 ? S.money(r.balance_cents) : '✓' })]));
+      r.payments.forEach(function (p, i) { payRow('Payment ' + (i + 1) + ' · ' + S.when(p.at) + ' · ' + p.method + (p.reference ? ' (' + p.reference + ')' : ''), S.money(p.amount_cents)); });
+      payRow('Paid so far', S.money(r.amount_cents), 'paid');
+      if (r.balance_cents > 0) payRow('Left to pay', S.money(r.balance_cents), 'left'); else payRow('Fully paid', '✓', 'paid');
     } else {
-      box.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [
-        el('span', { text: 'Paid by ' + r.method + (r.reference ? ' (' + r.reference + ')' : '') }), el('span', { text: S.money(r.amount_cents) })
-      ]));
+      payRow(r.method + (r.reference ? ' (' + r.reference + ')' : ''), S.money(r.amount_cents));
+      payRow('Paid', S.money(r.amount_cents), 'paid');
     }
-    box.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town }));
-    box.appendChild(el('p', { class: 'small', style: 'text-align:center;margin-top:18px', text: 'Thank you for shopping with NexaPOS.' }));
+    body.appendChild(pay);
+    body.appendChild(el('div', { class: 'rc-ship' }, [el('div', { class: 'rc-label', text: 'Deliver to' }),
+      el('div', { text: d.name + ', ' + d.phone }), el('div', { text: [d.address, d.town].filter(Boolean).join(', ') })]));
+    body.appendChild(el('p', { class: 'rc-thanks', text: 'Thank you for shopping with NexaPOS · nexapos.cc' }));
     view.appendChild(box);
     window.scrollTo(0, 0);
   }

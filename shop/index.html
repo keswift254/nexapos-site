@@ -12,7 +12,7 @@
 <title>Shop | NexaPOS</title>
 <link rel="preconnect" href="https://license.nexapos.cc" crossorigin>
 <link rel="preconnect" href="https://license.nexapos.cc">
-<link rel="stylesheet" href="/store.css?v=18">
+<link rel="stylesheet" href="/store.css?v=20">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -21,7 +21,7 @@
   <div class="wrap">
     <div class="brand-wrap"><a class="brand" href="/shop/" aria-label="NexaPOS shop"><span class="dot"></span> NexaPOS</a><a class="switch-site" href="/">&larr; Back to POS</a></div>
     <nav class="site" aria-label="Main navigation">
-      <a href="/shop/" class="on">Shop</a>
+      <a href="/shop/#/" class="nav-shop on" title="Go to the shop"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 8h12l-1 12H7L6 8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Shop</a>
       <a href="/account/">Account</a>
       <a href="/shop/#/cart" class="cart-link" aria-label="Cart" title="Cart"><svg class="cart-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L21 7.5H6.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span class="count" data-cart-count hidden>0</span></a>
     </nav>
@@ -34,7 +34,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=14"></script>
+<script src="/store.js?v=16"></script>
 <script>
 (function () {
   'use strict';
@@ -555,6 +555,8 @@
     if (c.delivery) region.appendChild(el('option', { value: c.delivery.other, text: c.delivery.other + ' (not on the list)' }));
     region.value = S.savedRegion();
     if (region.selectedIndex < 0) region.value = '';
+    var regionTouched = false;
+    var picked = el('span', { class: 'ship-note', text: 'Picked from your address. Change it if it is not right.', hidden: true });
     function delivery() { return S.deliveryFee(c.delivery, region.value, kinds); }
     // (owner 2026-12-21) a coupon the owner gave this account: its amount comes off the order
     var coupon = null;
@@ -647,19 +649,30 @@
         if (coupon.amount_cents >= itemsTotal() + (d.fee || 0)) { couponMsg.className = 'msg small err'; couponMsg.textContent = 'Coupon ' + coupon.code + ' takes ' + S.money(coupon.amount_cents) + ' off: use it on an order of more than that.'; }
       }
       totalText.textContent = S.money(total()) + (d.chosen && d.fee === null ? ' + delivery' : '');
-      var confirmFirst = d.chosen && d.fee === null;
-      confirmNote.hidden = !confirmFirst;
-      confirmNote.textContent = confirmFirst ? 'We confirm the delivery fee to ' + (region.value === c.delivery.other ? 'your place' : region.value) + ' with you first: send an order request and we reply with the fee and the payment details.' : '';
-      payChoices.forEach(function (label) {
-        var value = label.getAttribute('data-pay');
-        label.hidden = confirmFirst && value !== 'request';
-      });
-      if (confirmFirst) pay = 'request'; else pay = chosenPay;
+      // (owner 2026-12-21) a delivery fee we still confirm: pay for the items now, the delivery fee is invoiced later
+      var feeLater = d.chosen && d.fee === null;
+      confirmNote.hidden = !feeLater;
+      confirmNote.textContent = feeLater ? 'We confirm the delivery fee to ' + (region.value === c.delivery.other ? 'your place' : region.value) + '. You can pay for the items now: we then send you an invoice for the delivery, to pay on your order. Or send an order request and we reply with the fee first.' : '';
+      pay = chosenPay;
       payChoices.forEach(function (label) { var radio = label.querySelector('input'); radio.checked = radio.value === pay; });
       mpesaWrap.hidden = pay !== 'mpesa';
       send.textContent = sendWords();
     }
-    region.addEventListener('change', function () { S.saveRegion(region.value); refresh(); });
+    region.addEventListener('change', function () { regionTouched = true; picked.hidden = true; S.saveRegion(region.value); refresh(); });
+    // (owner 2026-12-21) the delivery town follows what is written in the address (the Town box first), until the customer
+    // chooses one in the list themselves; it is not remembered for next time unless they choose it
+    function pickFromAddress(first) {
+      if (regionTouched) return;
+      var names = [].slice.call(region.options).map(function (o) { return o.value; }).filter(function (v) { return v && v !== (c.delivery && c.delivery.other); });
+      var found = S.placeInText(names, [town.input.value, address.input.value]);
+      if (!found || found === region.value) return;
+      region.value = found;
+      picked.hidden = false;
+      if (first !== true) refresh();   // on opening, the totals are drawn once everything is built
+    }
+    town.input.addEventListener('input', pickFromAddress);
+    address.input.addEventListener('input', pickFromAddress);
+    if (!region.value) pickFromAddress(true);
     hooks.changed = refresh;
     if (promptOn) payChoices.push(choice('mpesa', 'Pay now with M-Pesa', 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and the order is paid.'));
     if (paystackOn) payChoices.push(choice('paystack', 'Pay now with Paystack', 'Card or M-Pesa on Paystack\'s secure page.'));
@@ -668,7 +681,7 @@
       el('h2', { text: 'Delivery' }),
       el('p', { class: 'soft small', text: 'Signed in as ' + me.email }),
       summary, fieldsBox,
-      el('label', { for: 'd-region', text: 'Delivery town (for the last-mile delivery fee)' }), region
+      el('label', { for: 'd-region', text: 'Delivery town (for the last-mile delivery fee)' }), region, picked
     ].concat(notes.nodes, [
       el('h2', { text: 'Payment', style: 'margin-top:22px' }),
       confirmNote,
