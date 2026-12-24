@@ -83,6 +83,7 @@
     refresh: ['M21 12a9 9 0 1 1-3-6.7L21 8', 'M21 3v5h-5'],
     left: ['M15 18l-6-6 6-6'],
     right: ['M9 18l6-6-6-6'],
+    down: ['M6 9l6 6 6-6'],
     lock: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4']
   };
   function icon(name, size) {
@@ -852,15 +853,37 @@
     return card;
   }
 
+  var devicesOpen = false;   // the other devices' dropdown stays as the owner left it while they move around
+  function deviceRow(d, extra) {
+    return el('div', { class: 'device' + (extra ? ' ' + extra : '') },
+      el('div', null, el('div', { class: 'dname' }, d.label, d.primary ? [' ', el('span', { class: 'pill main', text: 'Main' })] : null),
+        el('div', { class: 'dmeta', text: d.online ? 'Online now' : d.lastSeenSecondsAgo == null ? 'Not seen yet' : 'Last seen ' + C.agoText(d.lastSeenSecondsAgo) })),
+      statusPill({ online: d.online }));
+  }
+  /** The main device on top; the shop's other devices drop down from it. */
   function devicesCard(p) {
     var card = el('div', { class: 'card' }, cardTitle('device', 'green', 'Devices', p ? seenText(p) : ''));
     if (!p || !p.devices.length) { card.appendChild(el('p', { class: 'chart-empty', text: 'No devices yet.' })); return card; }
-    card.appendChild(el('div', { class: 'devices' }, p.devices.map(function (d) {
-      return el('div', { class: 'device' },
-        el('div', null, el('div', { class: 'dname' }, d.label, d.primary ? [' ', el('span', { class: 'pill main', text: 'Main' })] : null),
-          el('div', { class: 'dmeta', text: d.online ? 'Online now' : d.lastSeenSecondsAgo == null ? 'Not seen yet' : 'Last seen ' + C.agoText(d.lastSeenSecondsAgo) })),
-        statusPill({ online: d.online }));
-    })));
+    var main = p.devices.filter(function (d) { return d.primary; })[0] || p.devices[0];
+    var others = p.devices.filter(function (d) { return d !== main; });
+    var box = el('div', { class: 'devices' }, deviceRow(main, 'head'));
+    if (others.length) {
+      var online = others.filter(function (d) { return d.online; }).length;
+      var list = el('div', { class: 'sub-devices', id: 'sub-devices' }, others.map(function (d) { return deviceRow(d); }));
+      var toggle = el('button', { type: 'button', class: 'devices-toggle', 'aria-expanded': devicesOpen ? 'true' : 'false', 'aria-controls': 'sub-devices',
+        onclick: function () {
+          devicesOpen = !devicesOpen;
+          toggle.setAttribute('aria-expanded', devicesOpen ? 'true' : 'false');
+          list.hidden = !devicesOpen;
+        } },
+        el('span', null, plural(others.length, 'other device', 'other devices') + ' in this shop',
+          el('span', { class: 'soft', text: ' \u00b7 ' + (online ? online + ' online' : 'all offline') })),
+        icon('down', 16));
+      list.hidden = !devicesOpen;
+      box.appendChild(toggle);
+      box.appendChild(list);
+    }
+    card.appendChild(box);
     card.appendChild(el('p', { class: 'muted-note', text: ONLINE_NOTE }));
     return card;
   }

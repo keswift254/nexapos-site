@@ -10,6 +10,7 @@
   --g-blur: blur(22px) saturate(170%);
   --orb-a: rgba(99, 102, 241, 0.55); --orb-b: rgba(168, 85, 247, 0.42); --orb-c: rgba(20, 184, 166, 0.32); --orb-d: rgba(236, 72, 153, 0.28);
   --online: #16a34a; --online-soft: rgba(22, 163, 74, 0.14); --offline: #94a3b8; --offline-soft: rgba(148, 163, 184, 0.18);
+  --down: #dc2626; --down-ink: #b91c1c; --down-soft: rgba(220, 38, 38, 0.12);
   --radius: 22px;
   /* ring slices: the validated categorical slots 1-5 in order (dataviz palette), grey for "Other"; Cash/M-Pesa a checked pair */
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s-other: #a3a9b6;
@@ -26,6 +27,7 @@
     --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s-other: #6b7280;
     --s-cash: #338ced; --s-mpesa: #0aac23;
     --online: #4ade80; --online-soft: rgba(74, 222, 128, 0.14); --offline: #64748b; --offline-soft: rgba(100, 116, 139, 0.2);
+    --down: #f87171; --down-ink: #fca5a5; --down-soft: rgba(248, 113, 113, 0.16);
   }
 }
 
@@ -95,8 +97,9 @@ main { padding-top: 22px; }
 .status .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .status.on { background: var(--online-soft); color: var(--ink); }
 .status.on .dot { background: var(--online); animation: pulse 2s infinite; }
-.status.off { background: var(--offline-soft); color: var(--ink-soft); }
-.status.off .dot { background: var(--offline); }
+/* (2026-12-25 owner) offline in red */
+.status.off { background: var(--down-soft); color: var(--down-ink); }
+.status.off .dot { background: var(--down); }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); } 70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
 @media (prefers-reduced-motion: reduce) { .status.on .dot { animation: none; } }
 
@@ -262,6 +265,16 @@ details.as-table .tbl-wrap { margin-top: 8px; max-height: 360px; overflow-y: aut
 .device { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--offline-soft); }
 .device .dname { font-weight: 700; font-size: 14px; }
 .device .dmeta { font-size: 12px; color: var(--ink-soft); }
+/* the main device on top, the shop's other devices drop down from it */
+.devices-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 12px;
+  border: 1px dashed var(--g-line); background: transparent; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+.devices-toggle:hover { background: var(--offline-soft); }
+.devices-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.devices-toggle .soft { font-weight: 600; }
+.devices-toggle svg { flex: none; transition: transform 0.2s ease; }
+.devices-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.sub-devices { display: grid; gap: 8px; margin-left: 14px; padding-left: 12px; border-left: 2px solid var(--g-line); }
+.sub-devices[hidden] { display: none; }
 
 .steps { margin: 8px 0 0; padding-left: 0; list-style: none; counter-reset: s; }
 .steps li { counter-increment: s; display: flex; gap: 12px; align-items: flex-start; margin: 10px 0; }
