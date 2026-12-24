@@ -1,0 +1,14 @@
+# Owner dashboard (security review 2026-12-25): the page keeps a signed-in session in the browser, so it may only run
+# its own scripts and talk to its own site and the shop server (sync.nexapos.cc). Anything injected into the page
+# could neither run nor send the session anywhere. Styles set by the page's own script need 'unsafe-inline' for style
+# attributes only; pictures it makes (receipts) are data:/blob: URLs.
+<IfModule mod_headers.c>
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://sync.nexapos.cc; manifest-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "no-referrer"
+    Header set X-Robots-Tag "noindex"
+</IfModule>
+# The page and its scripts are checked again on every visit, so an update reaches every browser at once.
+<FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+</FilesMatch>
