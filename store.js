@@ -56,21 +56,91 @@
   /** A shop photo; small = the small copy for cards and thumbnails (2026-12-21: about half the bytes, the server is far away). */
   function imageUrl(id, small) { return API + '?action=store_image&id=' + encodeURIComponent(id) + (small ? '&s=t' : ''); }
 
-  /** (2026-12-21) A photo of an item in the customer's own order (a sale recorded with photos), loaded with their sign-in. */
-  function orderPhoto(id, alt) {
-    var img = el('img', { alt: alt || 'Photo' });
-    var link = el('a', { target: '_blank', rel: 'noopener' }, [img]);
+  /**
+   * (owner 2026-12-21, shared 2026-12-24) Photos full screen: arrows (and the keyboard arrow keys, and swiping on phones) go to
+   * the previous or next photo; X, Esc, a tap beside the photo or going to another page closes it.
+   * o = { urls, start, label (for screen readers), alts (one per photo), captions (one per photo, shown under it), onClose(at) }.
+   * Without onClose, the button that opened it gets the focus back.
+   */
+  function photoViewer(o) {
+    var urls = o.urls || [], total = urls.length;
+    if (!total) return;
+    var at = 0, many = total > 1, touchX = null, opener = document.activeElement;
+    var img = el('img', { alt: '', draggable: 'false' });
+    var count = el('span', { class: 'lb-count', 'aria-live': 'polite' });
+    var caption = o.captions ? el('p', { class: 'lb-caption' }) : null;
+    function go(n) {
+      at = (n + total) % total;
+      img.src = urls[at];
+      img.alt = (o.alts && o.alts[at]) || o.label || 'Photo';
+      if (caption) caption.textContent = o.captions[at] || '';
+      count.textContent = many ? (at + 1) + ' / ' + total : '';
+      if (many) [at + 1, at - 1].forEach(function (k) { new Image().src = urls[(k + total) % total]; });
+    }
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('hashchange', close);
+      if (box.parentNode) box.parentNode.removeChild(box);
+      document.body.classList.remove('lb-open');
+      if (o.onClose) o.onClose(at);
+      else if (opener && opener.focus && document.body.contains(opener)) opener.focus();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'ArrowLeft' && many) { e.preventDefault(); go(at - 1); }
+      else if (e.key === 'ArrowRight' && many) { e.preventDefault(); go(at + 1); }
+    }
+    var stage = el('div', { class: 'lb-stage' + (caption ? ' with-caption' : '') }, [img]);
+    var closeBtn = el('button', { type: 'button', class: 'lb-close', 'aria-label': 'Close', text: '\u2715', onclick: close });
+    var box = el('div', { class: 'lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.label || 'Photos',
+      onclick: function (e) { if (e.target === box || e.target === stage) close(); },
+      ontouchstart: function (e) { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; },
+      ontouchend: function (e) {
+        if (touchX === null || !many) return;
+        var dx = e.changedTouches[0].clientX - touchX; touchX = null;
+        if (Math.abs(dx) > 40) go(dx < 0 ? at + 1 : at - 1);
+      } }, [
+      stage, count, caption, closeBtn,
+      many ? el('button', { type: 'button', class: 'lb-prev', 'aria-label': 'Previous photo', text: '\u2039', onclick: function () { go(at - 1); } }) : null,
+      many ? el('button', { type: 'button', class: 'lb-next', 'aria-label': 'Next photo', text: '\u203a', onclick: function () { go(at + 1); } }) : null
+    ]);
+    go(Math.max(0, Math.min(total - 1, o.start || 0)));
+    document.body.appendChild(box);
+    document.body.classList.add('lb-open');
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('hashchange', close);
+    closeBtn.focus();
+  }
+
+  /**
+   * (2026-12-21) Photos of an item in the customer's own order (a sale recorded with photos), loaded with their sign-in.
+   * (2026-12-24) A tap opens them full screen with previous / next, instead of one bare photo in a new tab.
+   */
+  function orderPhotos(ids, name) {
+    var urls = [];
+    var box = el('div', { class: 'review-photos', style: 'margin:0 0 6px' });
     var headers = { 'Accept': 'image/*' };
     if (token()) headers['Authorization'] = 'Bearer ' + token();
-    fetch(API + '?action=store_order_image&id=' + encodeURIComponent(id), { headers: headers, cache: 'no-store' })
-      .then(function (res) { return res.ok ? res.blob() : null; })
-      .then(function (blob) {
-        if (!blob) { img.alt = 'Photo not found'; return; }
-        var url = URL.createObjectURL(blob);
-        img.src = url;
-        link.href = url;
-      }, function () { img.alt = 'Photo could not be loaded'; });
-    return link;
+    ids.forEach(function (id, n) {
+      var alt = 'Photo ' + (n + 1) + ' of ' + name;
+      var img = el('img', { alt: alt });
+      var btn = el('button', { type: 'button', class: 'photo-open', 'aria-label': 'See ' + alt.charAt(0).toLowerCase() + alt.slice(1) + ' full screen', disabled: true,
+        onclick: function () {
+          var shown = [], alts = [], start = 0;
+          ids.forEach(function (_, k) { if (urls[k]) { if (k === n) start = shown.length; shown.push(urls[k]); alts.push('Photo ' + (k + 1) + ' of ' + name); } });
+          photoViewer({ urls: shown, alts: alts, start: start, label: 'Photos of ' + name });
+        } }, [img]);
+      box.appendChild(btn);
+      fetch(API + '?action=store_order_image&id=' + encodeURIComponent(id), { headers: headers, cache: 'no-store' })
+        .then(function (res) { return res.ok ? res.blob() : null; })
+        .then(function (blob) {
+          if (!blob) { img.alt = 'Photo not found'; return; }
+          urls[n] = URL.createObjectURL(blob);
+          img.src = urls[n];
+          btn.disabled = false;
+        }, function () { img.alt = 'Photo could not be loaded'; });
+    });
+    return box;
   }
 
   /** "KSh 1,250" or "KSh 1,250.50". */
@@ -466,7 +536,7 @@
   window.addEventListener('storage', function (e) { if (e.key === CART_KEY) updateCartBadges(); });
 
   window.NexaShop = {
-    api: api, imageUrl: imageUrl, orderPhoto: orderPhoto, money: money, when: when, el: el, stars: stars,
+    api: api, imageUrl: imageUrl, orderPhotos: orderPhotos, photoViewer: photoViewer, money: money, when: when, el: el, stars: stars,
     token: token, setToken: setToken, browserId: browserId, signInBox: signInBox,
     cart: cart, saveCart: saveCart, addToCart: addToCart, GROUPS: GROUPS, optionKey: optionKey, optionExtra: optionExtra,
     conditionWords: conditionWords, pairExtra: pairExtra, hasPairs: hasPairs,

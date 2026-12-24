@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#4f46e5">
 <title>Account | NexaPOS</title>
 <link rel="preconnect" href="https://license.nexapos.cc" crossorigin>
-<link rel="stylesheet" href="/store.css?v=20">
+<link rel="stylesheet" href="/store.css?v=21">
 <link rel="stylesheet" href="/glass.css">
 </head>
 <body>
@@ -32,7 +32,7 @@
 
 <footer class="site"><div class="wrap"><span class="copy">&copy; 2026 NexaPOS</span><span class="sep"> &middot; </span><span class="links"><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy Policy</a> &middot; <a href="#chat">Chat with us</a></span></div></footer>
 
-<script src="/store.js?v=16"></script>
+<script src="/store.js?v=17"></script>
 <script>
 (function () {
   'use strict';
@@ -348,7 +348,7 @@
       ]));
       // (2026-12-21) photos of the item, when we recorded the sale with them (only you see them)
       if (i.photos && i.photos.length) {
-        card.appendChild(el('div', { class: 'review-photos', style: 'margin:0 0 6px' }, i.photos.map(function (id, n) { return S.orderPhoto(id, 'Photo ' + (n + 1) + ' of ' + i.name); })));
+        card.appendChild(S.orderPhotos(i.photos, i.name));
       }
     });
     // (2026-12-21) last-mile delivery under the items; orders from before it say shipping included
