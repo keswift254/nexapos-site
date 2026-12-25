@@ -1,6 +1,7 @@
 /* NexaPOS owner dashboard (2026-12-24; glass redesign, receipts, a chosen day, online/offline and who else can see a shop
-   2026-12-25): a shop owner signs in with a dashboard account of its own, links each shop with an invite code from the
-   shop's primary device (Settings > Sync & Invites > Invite a device) and sees every shop side by side and each shop's
+   2026-12-25): a shop owner signs in with a dashboard account of its own, links each shop with the owner dashboard code
+   from the shop's primary device (Settings > Sync & Invites > Owner dashboard code: never expires, works once; an
+   older app's invite code works for 15 minutes) and sees every shop side by side and each shop's
    report: totals, a day-by-day chart, top products, cashiers, the sales list with each sale's receipt, and stock.
    Paid licenses only (the server decides). The numbers come from the shop's sync server by the apps' own rules.
    Every value from the server goes into the page as text (el()), never as HTML. */
@@ -389,12 +390,12 @@
     var box = msgBox();
     var btn = el('button', { type: 'submit', class: 'btn primary', text: 'Link shop' });
     var input = el('input', { id: 'invite', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '12', class: 'code-input', placeholder: 'ABCD2345' });
-    var form = el('form', { novalidate: true }, el('label', { for: 'invite', text: 'Invite code' }), input,
+    var form = el('form', { novalidate: true }, el('label', { for: 'invite', text: 'Dashboard code' }), input,
       el('div', { class: 'row', style: 'margin-top:14px' }, btn, me && me.shops.length ? el('a', { href: '#/', class: 'btn glassy', text: 'Back to my shops' }) : null), box);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var code = input.value.replace(/[\s-]/g, '').toUpperCase();
-      if (code.length !== 8) { say(box, 'The invite code has 8 letters and numbers.'); return; }
+      if (code.length !== 8) { say(box, 'The code has 8 letters and numbers.'); return; }
       busy(btn, true, 'Linking\u2026');
       api('dash_link', { method: 'POST', body: { code: code } }).then(function (r) {
         busy(btn, false, 'Link shop');
@@ -411,8 +412,9 @@
         cardTitle('device', 'violet', 'On the shop\u2019s primary device'),
         el('ol', { class: 'steps' },
           el('li', null, el('span', null, 'Open NexaPOS and go to ', el('b', { text: 'Settings' }), ' \u2192 ', el('b', { text: 'Sync & Invites' }), '.')),
-          el('li', null, el('span', null, 'Tap ', el('b', { text: 'Invite a device' }), '. A code with 8 letters and numbers appears.')),
-          el('li', null, el('span', { text: 'Type it below within 15 minutes.' }))),
+          el('li', null, el('span', null, 'Under ', el('b', { text: 'Owner dashboard code' }), ', tap ', el('b', { text: 'Make dashboard code' }), '. A code with 8 letters and numbers appears.')),
+          el('li', null, el('span', { text: 'Type it below. It never expires and works once: after it links the shop it cannot be used again.' }))),
+        el('p', { class: 'muted-note', text: 'No Owner dashboard code in Settings? Update NexaPOS, or tap Generate code under Add another device and type that code within 15 minutes.' }),
         el('p', { class: 'muted-note', text: 'Only shops with a paid license can be linked. The dashboard shows up in the shop\u2019s Devices in This Shop as \u201cOwner dashboard\u201d: removing it there unlinks it. It only reads reports; it cannot sell or change anything. A partner can link the same shop with their own account and code; each of you sees who else can see it.' })),
       el('div', { class: 'card' }, form));
   }
@@ -440,7 +442,7 @@
       wrap.appendChild(el('div', { class: 'card empty-state' },
         el('div', { class: 'auth-mark' }, icon('shop', 26)),
         el('h2', { style: 'justify-content:center', text: 'No shops yet' }),
-        el('p', { class: 'soft', text: 'Link your first shop with an invite code from its primary device.' }),
+        el('p', { class: 'soft', text: 'Link your first shop with the owner dashboard code from its primary device.' }),
         el('a', { href: '#/link', class: 'btn primary', text: 'Link a shop' })));
       return wrap;
     }
@@ -897,7 +899,7 @@
           el('div', null, el('div', { class: 'dname' }, x.name || 'Owner', x.you ? [' ', el('span', { class: 'pill main', text: 'You' })] : null), el('div', { class: 'dmeta', text: x.email }))),
         el('div', { class: 'dmeta', text: 'since ' + linkedDay(x.linkedAt) }));
     })));
-    card.appendChild(el('p', { class: 'muted-note', text: 'Each person here linked the shop with their own dashboard account and an invite code from the shop. To take someone off, remove their \u201cOwner dashboard\u201d in the app\u2019s Devices in This Shop.' }));
+    card.appendChild(el('p', { class: 'muted-note', text: 'Each person here linked the shop with their own dashboard account and a code from the shop. To take someone off, remove their \u201cOwner dashboard\u201d in the app\u2019s Devices in This Shop.' }));
     return card;
   }
 
@@ -1265,7 +1267,7 @@
           return el('tr', null, el('td', null, s.removed ? s.name : el('a', { href: '#/shop/' + s.link_id, text: s.name })),
             el('td', { text: linkedDay(s.linked_at) }), el('td', null, status),
             el('td', { class: 'num' }, el('button', { type: 'button', class: 'btn small danger', text: 'Unlink', onclick: function (e) {
-              if (!confirm('Unlink ' + s.name + '? The dashboard stops showing it and is removed from the shop\u2019s devices. You can link it again with a new invite code.')) return;
+              if (!confirm('Unlink ' + s.name + '? The dashboard stops showing it and is removed from the shop\u2019s devices. You can link it again with a new dashboard code.')) return;
               e.target.disabled = true;
               api('dash_unlink', { method: 'POST', body: { link_id: s.link_id } }).then(function (r) {
                 if (!r.data.success) { e.target.disabled = false; say(box, problem(r)); return; }
