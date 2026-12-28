@@ -503,6 +503,38 @@
     };
   }
 
+  /** (owner 2026-12-28) the authenticator setup: key without spaces, its QR code (drawn here, nothing sent anywhere), a Copy button. */
+  function totpKey(d) { return String(d.key || d.key_words || '').replace(/\s+/g, ''); }
+  function totpQr(uri) {
+    if (!uri || typeof window.qrcode !== 'function') return null;
+    try {
+      var q = window.qrcode(0, 'M');
+      q.addData(uri);
+      q.make();
+      return el('img', { class: 'totp-qr', src: q.createDataURL(5, 4), alt: 'QR code to scan with your authenticator app',
+        style: 'display:block;width:200px;height:200px;image-rendering:pixelated;background:#fff;border-radius:12px;margin:8px 0' });
+    } catch (e) { return null; }
+  }
+  function copyKeyButton(key) {
+    var b = el('button', { class: 'btn small', type: 'button', text: 'Copy the key', style: 'margin-top:6px', onclick: function () {
+      function done() { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy the key'; }, 2000); }
+      function fallback() {   // older or locked-down browsers: select the key and copy the selection
+        var node = b.parentNode && b.parentNode.querySelector('.key-words');
+        if (!node) { b.textContent = 'Select the key and copy it'; return; }
+        var range = document.createRange();
+        range.selectNodeContents(node);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        if (ok) done(); else b.textContent = 'The key is selected: copy it';
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(key).then(done, fallback);
+      else fallback();
+    } });
+    return b;
+  }
   /** The receipt's QR code (drawn here with /lite/qrcode.js, nothing sent anywhere); null if it cannot be drawn. */
   function receiptQr(url) {
     if (!url || typeof window.qrcode !== 'function') return null;
@@ -1033,8 +1065,10 @@
             var out2 = msg();
             totpBox.appendChild(el('ol', { class: 'small', style: 'padding-left:18px' }, [
               el('li', { text: 'Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator...).' }),
-              el('li', {}, ['In the app, add an account with ', el('em', { text: 'Enter a setup key' }), ' and type this key (time based): ', el('div', { class: 'key-words', text: d.key_words })]),
-              el('li', {}, ['On this phone? ', el('a', { href: d.uri, text: 'Open it in the authenticator app' }), ' instead of typing the key.']),
+              // (owner 2026-12-28) a QR code to scan, the key without spaces and a Copy button (QR drawn here: nothing is sent anywhere)
+              el('li', {}, ['In the app, add an account and scan this QR code:', totpQr(d.uri)]),
+              el('li', {}, ['Or choose ', el('em', { text: 'Enter a setup key' }), ' and paste this key (time based): ', el('div', { class: 'key-words', text: totpKey(d) }), copyKeyButton(totpKey(d))]),
+              el('li', {}, ['On this phone? ', el('a', { href: d.uri, text: 'Open it in the authenticator app' }), ' instead.']),
               el('li', { text: 'Type the 6-digit code the app shows:' })
             ]));
             totpBox.appendChild(el('div', { class: 'row' }, [code, confirmBtn]));
