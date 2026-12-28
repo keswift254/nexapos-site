@@ -260,6 +260,87 @@
     window.scrollTo(0, 0);
   }
 
+  // ---- (owner 2026-12-28 "create a donwnloadabe agrrement in users dashboard .. legal terms regarding me doing the delevery as
+  // a greed and have a witness area for signature") one per confirmed order, filled in from the order; printed or saved as a
+  // PDF like the receipt, then signed on paper by the seller, the buyer and a witness
+  var AGREEMENT_STATUSES = ['awaiting_payment', 'paid', 'processing', 'shipped', 'delivered'];
+  function agreement(o) {
+    clearTimeout(watch);
+    clear();
+    var d = o.delivery;
+    var buyer = deliverTo({ name: d.name })[0] || '';
+    var where = [d.address, d.town].filter(Boolean).join(', ');
+    var dl = S.deliveryLine(o);
+    var paid = o.receipt ? o.receipt.amount_cents : 0;
+    var left = o.balance_cents > 0 ? o.balance_cents : 0;
+    view.appendChild(el('div', { class: 'row no-print', style: 'margin-bottom:14px' }, [
+      el('button', { class: 'btn small', type: 'button', text: '← Back to my orders', onclick: function () { draw(); } }),
+      el('button', { class: 'btn primary small', type: 'button', text: 'Download (print or save as PDF)', onclick: function () { window.print(); } })
+    ]));
+    view.appendChild(el('p', { class: 'soft small no-print', style: 'margin:0 0 14px', text: 'Save it as a PDF or print it. Sign it when the goods are handed over, with a witness, and keep a copy.' }));
+    function cell(tag, text, cls) { return el(tag, { class: cls || null, text: text }); }
+    function blank(label, value) { return el('div', { class: 'ag-field' }, [el('span', { class: 'ag-label', text: label }), el('span', { class: 'ag-line', text: value || '' })]); }
+    function sign(title, fields) { return el('div', { class: 'ag-sign' }, [el('div', { class: 'rc-label', text: title })].concat(fields)); }
+    var items = el('tbody');
+    o.items.forEach(function (i) { items.appendChild(el('tr', {}, [cell('td', i.name), cell('td', String(i.quantity), 'num'), cell('td', S.money(i.line_total_cents), 'num')])); });
+    if (dl) items.appendChild(el('tr', { class: 'rc-extra' }, [el('td', { colspan: '2', text: dl[0] }), cell('td', dl[1], 'num')]));
+    if (o.discount_cents > 0) items.appendChild(el('tr', { class: 'rc-extra' }, [el('td', { colspan: '2', text: 'Coupon ' + o.coupon_code }), cell('td', '−' + S.money(o.discount_cents), 'num')]));
+    var when = o.eta_date ? day(o.eta_date) : 'the day agreed between the Seller and the Buyer';
+    var terms = [
+      ['The goods', 'The Seller sells the Buyer the goods listed above, as described in the NexaPOS shop at nexapos.cc, for the total shown.'],
+      ['Delivery by the Seller', 'The Seller arranges and carries out the delivery of the goods to the delivery address above, on or before ' + when + '. The Seller tells the Buyer in good time if the delivery will be late, and agrees a new day with the Buyer.'],
+      ['Risk until handover', 'The goods stay at the Seller\'s risk until they are handed over to the Buyer, or to a person the Buyer names, at the delivery address. Loss of or damage to the goods before the handover is the Seller\'s responsibility.'],
+      ['Payment', 'The Buyer pays the total as agreed in the order. ' + (left > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid and ' + S.money(left) + ' is left to pay; the Seller may hold the goods until it is paid, unless both agree otherwise.' : (paid > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid.' : 'The Seller may hold the goods until the total is paid, unless both agree otherwise.'))],
+      ['Checking the goods', 'At the handover the Buyer checks the goods and notes any visible damage or missing item in the delivery record below before signing. A fault that could not be seen at the handover is reported to the Seller as soon as it is found.'],
+      ['If the Buyer is not there', 'If the Buyer, or the person the Buyer named, is not at the delivery address at the agreed time, the Seller contacts the Buyer to agree a new time. A delivery fee for the extra trip may be charged if both agree to it first.'],
+      ['If the goods are not delivered', 'If the Seller cannot deliver the goods within 30 days after the agreed day, the Buyer may cancel the order and the Seller refunds what was paid for the goods not delivered.'],
+      ['Contact', 'Each party uses the contact details in the order to reach the other; NexaPOS can also be reached through the chat at nexapos.cc.'],
+      ['Law', 'This agreement is made under the laws of Kenya. The parties first try to settle any disagreement between themselves; if they cannot, it goes before the courts of Kenya. Nothing in this agreement takes away a right the Buyer has under Kenyan consumer law.'],
+      ['Signing', 'The parties sign below in the presence of the witness. Each keeps a signed copy.']
+    ];
+    var list = el('ol', { class: 'ag-terms' });
+    terms.forEach(function (t) { list.appendChild(el('li', {}, [el('strong', { text: t[0] + '. ' }), document.createTextNode(t[1])])); });
+    var box = el('article', { class: 'card receipt agreement' }, [
+      el('div', { class: 'rc-band' }, [
+        el('div', { class: 'rc-brand' }, [el('span', { class: 'rc-logo', text: 'N' }), el('div', {}, [el('strong', { text: 'NexaPOS' }), el('div', { class: 'rc-sub', text: 'nexapos.cc' })])]),
+        el('div', { class: 'rc-title' }, [el('strong', { text: 'AGREEMENT' }), el('div', { class: 'rc-sub', text: 'AG-' + o.number })])
+      ]),
+      el('div', { class: 'rc-body' }, [
+        el('h2', { class: 'ag-title', text: 'Sale and delivery agreement' }),
+        el('dl', { class: 'rc-meta' }, [
+          cell('dt', 'Order'), cell('dd', o.number), cell('dt', 'Order date'), cell('dd', S.when(o.created_at)),
+          cell('dt', 'Seller'), cell('dd', 'NexaPOS (nexapos.cc), "the Seller"'),
+          cell('dt', 'Buyer'), cell('dd', (buyer || '________________________') + ', "the Buyer"'),
+          cell('dt', 'Buyer\'s phone'), cell('dd', d.phone || '________________'),
+          cell('dt', 'Deliver to'), cell('dd', where || '________________________'),
+          cell('dt', 'Delivery by'), cell('dd', o.eta_date ? day(o.eta_date) : 'The day agreed by both')
+        ]),
+        el('table', { class: 'rc-items' }, [
+          el('thead', {}, [el('tr', {}, [cell('th', 'Goods'), cell('th', 'Qty', 'num'), cell('th', 'Amount', 'num')])]),
+          items,
+          el('tfoot', {}, [el('tr', {}, [el('td', { colspan: '2', text: 'Total' }), cell('td', S.money(o.total_cents), 'num')])])
+        ]),
+        el('div', { class: 'rc-label', style: 'margin-top:16px', text: 'Terms' }),
+        list,
+        el('div', { class: 'ag-record' }, [
+          el('div', { class: 'rc-label', text: 'Delivery record (filled in at the handover)' }),
+          blank('Date and time delivered'),
+          el('div', { class: 'ag-field' }, [el('span', { class: 'ag-label', text: 'Goods received' }), el('span', { class: 'ag-check', text: '☐ In good order, complete      ☐ With a problem (write it below)' })]),
+          blank('Problem noted'),
+          blank('Received by (name)')
+        ]),
+        el('div', { class: 'ag-signs' }, [
+          sign('The Seller', [blank('Name'), blank('Signature'), blank('Date')]),
+          sign('The Buyer', [blank('Name', buyer), blank('ID / passport no.'), blank('Signature'), blank('Date')]),
+          sign('Witness', [blank('Name'), blank('ID / passport no.'), blank('Phone'), blank('Signature'), blank('Date')])
+        ]),
+        el('p', { class: 'rc-thanks', text: 'NexaPOS · nexapos.cc · Agreement AG-' + o.number })
+      ])
+    ]);
+    view.appendChild(box);
+    window.scrollTo(0, 0);
+  }
+
   /** The receipt's QR code (drawn here with /lite/qrcode.js, nothing sent anywhere); null if it cannot be drawn. */
   function receiptQr(url) {
     if (!url || typeof window.qrcode !== 'function') return null;
@@ -323,6 +404,7 @@
         if (d.authorization_url && /^https:\/\//.test(d.authorization_url)) window.location.href = d.authorization_url;
       }) }) : null,
       o.receipt ? el('button', { class: 'btn primary small', type: 'button', text: '🧾 Receipt', onclick: function () { receipt(o); } }) : null,
+      AGREEMENT_STATUSES.indexOf(o.status) !== -1 ? el('button', { class: 'btn small', type: 'button', text: '📄 Delivery agreement', onclick: function () { agreement(o); } }) : null,
       o.status === 'pending_payment' ? el('button', { class: 'btn small', type: 'button', text: 'Check payment', onclick: act('store_check_order', 'Checking...', function (d) {
         if (d.order.status === o.status) { message.className = 'msg'; message.textContent = 'No payment has come through yet.'; } else { draw(); }
       }) }) : null,

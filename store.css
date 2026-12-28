@@ -346,8 +346,25 @@ body.lb-open { overflow: hidden; }
   .rc-check { flex-wrap: wrap; }
 }
 @media (max-width: 480px) { .rc-band, .rc-body { padding-left: 14px; padding-right: 14px; } .rc-items { font-size: 13px; } }
+/* (owner 2026-12-28) the delivery agreement: the receipt's look, terms, a delivery record and three signature boxes */
+.agreement { max-width: 720px; }
+.ag-title { margin: 0 0 12px; font-size: 20px; }
+.ag-terms { margin: 6px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.55; }
+.ag-terms li { margin-bottom: 6px; }
+.ag-record { margin-top: 16px; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; }
+.ag-field { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; font-size: 13px; }
+.ag-label { flex: none; color: var(--ink-soft); }
+.ag-line { flex: 1; min-width: 60px; min-height: 18px; border-bottom: 1px solid #9ca3af; padding: 0 2px 2px; font-weight: 600; }
+.ag-check { flex: 1; white-space: pre-wrap; }
+.ag-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+.ag-sign { padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ag-sign .ag-field { margin-top: 16px; }
+@media (max-width: 640px) { .ag-signs { grid-template-columns: 1fr; } }
 @media print {
   header.site, footer.site, .no-print, .nxc { display: none !important; }
+  .agreement .ag-signs { grid-template-columns: repeat(3, 1fr); }
+  .ag-record, .ag-sign, .ag-terms li { break-inside: avoid; page-break-inside: avoid; }
+  .ag-signs { break-inside: avoid; page-break-inside: avoid; }
   body { background: #fff !important; }
   .receipt { box-shadow: none !important; border: 1px solid #ddd !important; max-width: none; background: #fff !important; color: #000 !important; }
   .rc-band, .rc-badge, .rc-pay, .rc-logo { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
