@@ -27,15 +27,22 @@
     return null;
   }
   /** A dot colour for a colour choice the owner typed ("Mint green", "Phantom Black", "Sky blue"), or null when unknown. */
-  var COLOUR_WORDS = { mint: '#98e0c2', cream: '#efe6d2', graphite: '#4a4b52', midnight: '#1f2937', starlight: '#f2ead9', titanium: '#8a8a8f',
-    champagne: '#e9d8b4', bronze: '#a97142', burgundy: '#7f1d2d', rosegold: '#e8b7a6', spacegrey: '#5b5d63', spacegray: '#5b5d63', phantomblack: '#1c1c1e', pinkgold: '#e8c4b8' };
+  // (2026-12-28) "titanium", "metallic"... only name the finish: "Black Titanium" is black, "Blue Titanium" blue; alone they are grey
+  var COLOUR_WORDS = { mint: '#98e0c2', cream: '#efe6d2', graphite: '#4a4b52', midnight: '#1f2937', starlight: '#f2ead9',
+    champagne: '#e9d8b4', bronze: '#a97142', burgundy: '#7f1d2d', rosegold: '#e8b7a6', spacegrey: '#5b5d63', spacegray: '#5b5d63', phantomblack: '#1c1c1e', pinkgold: '#e8c4b8',
+    naturaltitanium: '#a8a296', deserttitanium: '#bfa48f', whitetitanium: '#ecebe6', blacktitanium: '#3b3b3d', bluetitanium: '#3f4b5c', natural: '#a8a296' };
+  var FINISH_WORDS = { titanium: '#8a8a8f', metallic: '#8a8a8f', steel: '#8a8a8f', aluminium: '#b8bcc2', aluminum: '#b8bcc2', matte: null, glossy: null };
   function swatchColour(label) {
-    var words = String(label || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
-    var joined = words.join('');
+    var all = String(label || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+    var joined = all.join('');
     if (COLOUR_WORDS[joined]) return COLOUR_WORDS[joined];
+    var words = all.filter(function (w) { return !(w in FINISH_WORDS); });
+    var plain = words.join('');
+    if (plain && COLOUR_WORDS[plain]) return COLOUR_WORDS[plain];
     for (var i = 0; i < words.length; i++) if (COLOUR_WORDS[words[i]]) return COLOUR_WORDS[words[i]];
-    var tries = [joined].concat(words.slice().reverse());
+    var tries = (plain ? [plain] : []).concat(words.slice().reverse());
     for (var j = 0; j < tries.length; j++) if (window.CSS && CSS.supports && CSS.supports('color', tries[j])) return tries[j];
+    for (var k = 0; k < all.length; k++) if (FINISH_WORDS[all[k]]) return FINISH_WORDS[all[k]];
     return null;
   }
   /** Coloured dots under a product's photo in the list: up to 4, then "+3" (like phone shops show their colours). */
