@@ -242,9 +242,9 @@
           if (Math.min.apply(null, extras) !== Math.max.apply(null, extras)) open = true;
           price += Math.min.apply(null, extras);
         });
-        // (owner 2026-12-21) a price for each storage + condition pair: the pairs still possible with what is chosen
+        // (owner 2026-12-21) a price for each mix of choices (2026-12-28: any groups): the mixes still possible with what is chosen
         if (S.hasPairs(p)) {
-          var left = p.options.prices.filter(function (x) { return (!chosen.storage || x.storage === chosen.storage) && (!chosen.condition || x.condition === chosen.condition); });
+          var left = p.options.prices.filter(function (x) { return priceGroups.every(function (g) { return !chosen[g] || x[g] === chosen[g]; }); });
           var pairExtras = (left.length ? left : p.options.prices).map(function (x) { return x.extra_cents; });
           if (Math.min.apply(null, pairExtras) !== Math.max.apply(null, pairExtras)) open = true;
           price += Math.min.apply(null, pairExtras);
@@ -259,12 +259,18 @@
           if (p.sale_ends) wasText.appendChild(el('span', { class: 'soft', text: ' · offer ends ' + day(p.sale_ends + ' 12:00:00') }));
         }
       }
-      // with pair prices, a storage or condition the owner does not sell in any pair is greyed out, and so is a condition
-      // not sold in the storage chosen; choosing a storage drops a condition it is not sold in
+      // with a price table, a choice the owner does not sell in any mix is greyed out, and so is one not sold with the
+      // choices made above it (e.g. a colour not sold in the storage chosen); choosing drops a choice below it that no longer fits
       var redraws = [];
+      var priceGroups = S.priceGroups(p);
+      function above(group) { return priceGroups.slice(0, priceGroups.indexOf(group)); }
       function sold(group, label) {
-        if (!S.hasPairs(p) || (group !== 'storage' && group !== 'condition')) return true;
-        return p.options.prices.some(function (x) { return x[group] === label && (group !== 'condition' || !chosen.storage || x.storage === chosen.storage); });
+        if (priceGroups.indexOf(group) < 0) return true;
+        return p.options.prices.some(function (x) { return x[group] === label && above(group).every(function (g) { return !chosen[g] || x[g] === chosen[g]; }); });
+      }
+      function notSoldWords(group) {
+        var made = above(group).filter(function (g) { return chosen[g]; }).map(function (g) { return g === 'condition' ? S.conditionWords(chosen[g]) : chosen[g]; });
+        return 'Not available' + (made.length ? ' in ' + made.join(' ') : '');
       }
       S.GROUPS.forEach(function (g) {
         var choices = (p.options || {})[g[0]];
@@ -279,10 +285,15 @@
             var dotColour = g[0] === 'colour' ? swatchColour(o.label) : null, dot = null;
             if (dotColour) { dot = el('span', { class: 'chip-dot', 'aria-hidden': 'true' }); dot.style.background = dotColour; }
             row.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', class: on ? 'on' : '', disabled: !can,
-              title: can ? '' : 'Not available' + (g[0] === 'condition' && chosen.storage ? ' in ' + chosen.storage : ''),
+              title: can ? '' : notSoldWords(g[0]),
               text: dot ? null : g[0] === 'condition' ? S.conditionWords(o.label) : o.label, onclick: function () {
                 chosen[g[0]] = o.label;
-                if (g[0] === 'storage' && S.hasPairs(p) && chosen.condition && S.pairExtra(p, chosen.storage, chosen.condition) === null) delete chosen.condition;
+                // a choice below that no longer fits is dropped; when only one is left (512GB: only Natural Titanium), it is chosen
+                if (priceGroups.indexOf(g[0]) >= 0) priceGroups.slice(priceGroups.indexOf(g[0]) + 1).forEach(function (later) {
+                  if (chosen[later] && !sold(later, chosen[later])) delete chosen[later];
+                  var can = ((p.options || {})[later] || []).filter(function (c) { return sold(later, c.label); });
+                  if (!chosen[later] && can.length === 1) { chosen[later] = can[0].label; if (can[0].image_id) showPhoto(can[0].image_id); }
+                });
                 redraws.forEach(function (f) { f(); }); drawPrice(); added.textContent = '';
                 if (o.image_id) showPhoto(o.image_id); // the colour's own photo
               } }, dot ? [dot, o.label] : null));
