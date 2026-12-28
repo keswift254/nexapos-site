@@ -171,8 +171,8 @@
   }
   function saveCart(list) { write(CART_KEY, JSON.stringify(list)); updateCartBadges(); }
 
-  // ---- product options: storage, RAM, colour, condition (the owner sets them per product) ----------------------------------
-  var GROUPS = [['storage', 'Storage'], ['ram', 'RAM'], ['colour', 'Colour'], ['condition', 'Condition']];
+  // ---- product options: storage, RAM, version, colour, condition (the owner sets them per product; owner 2026-12-28: + version) ----------------------------------
+  var GROUPS = [['storage', 'Storage'], ['ram', 'RAM'], ['version', 'Version'], ['colour', 'Colour'], ['condition', 'Condition']];
   function optionKey(opts) { return GROUPS.map(function (g) { return (opts && opts[g[0]]) || ''; }).join('|'); }
   /** "80% new", "Good condition", "Used" (owner 2026-12-21: "80% new"; the server words orders the same way). */
   function conditionWords(label) { return /^\d+%$/.test(label) ? label + ' new' : label === 'Used' ? label : label + ' condition'; }
@@ -197,7 +197,7 @@
     }
     return ok ? extra : null;
   }
-  /** "256GB, 8GB RAM, Mint, 95% condition" (what the order and receipt say too - the server words it the same way). */
+  /** "256GB, 8GB RAM, UK version, Mint, 95% condition" (what the order and receipt say too - the server words it the same way). */
   function optionWords(product, opts) {
     return GROUPS.filter(function (g) { var c = (product.options || {})[g[0]]; return c && c.length && opts && opts[g[0]]; })
       .map(function (g) {
