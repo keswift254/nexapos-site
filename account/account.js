@@ -579,6 +579,9 @@
         save.disabled = false;
         if (r.status === 401) { signedOut(); return; }
         message.className = 'msg ' + (r.data.success ? 'ok' : 'err');
+        // (owner 2026-12-28: a buyer saw only "Server error.") no connection or a fault on the shop's side: the review is kept
+        // on this device (keep() runs as they type), so say so and ask them to try again
+        if (!r.data.success && (r.status === 0 || r.status >= 500)) { keep(); message.textContent = (r.status === 0 ? 'No connection.' : 'The shop could not save it just now.') + ' Your review is kept on this device: press ' + save.textContent + ' again in a minute.'; return; }
         message.textContent = r.data.success ? 'Thank you for your review.' : (r.data.message || 'It could not be saved.');
         if (r.data.success) {
           item.rating = rating; item.auto = false; item.body = text.value; item.images = photos.slice();
