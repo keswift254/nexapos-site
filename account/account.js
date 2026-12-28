@@ -423,7 +423,8 @@
     });
     var box = el('section', { class: 'card ag-form no-print' }, [
       el('h2', { style: 'margin:0 0 4px;font-size:18px', text: 'Sign this agreement' }),
-      el('p', { class: 'soft small', style: 'margin:0', text: 'Your signature goes on the agreement above, beside the seller\'s. Once signed it cannot be changed.' }),
+      el('p', { class: 'soft small', style: 'margin:0' }, ['Your signature goes on the agreement above, beside the seller\'s. Once signed it cannot be changed. How we keep these details: ',
+        el('a', { href: '/privacy.html', target: '_blank', rel: 'noopener', text: 'Privacy Policy' }), '.']),
       el('label', { for: 'ag-name', text: 'Your full name' }), name,
       el('label', { for: 'ag-id', text: 'ID / passport no. (optional)' }), idNo,
       pad.box,
