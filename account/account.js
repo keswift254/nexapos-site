@@ -264,25 +264,56 @@
   // a greed and have a witness area for signature") one per confirmed order, filled in from the order; printed or saved as a
   // PDF like the receipt, then signed on paper by the seller, the buyer and a witness
   var AGREEMENT_STATUSES = ['awaiting_payment', 'paid', 'processing', 'shipped', 'delivered'];
+  // (owner 2026-12-28 "make it possible to sign the agreement just on the website ... I the admin will just do a one time
+  // signature then buyer will just sign there on the website digitally") the owner's signature is saved once in the shop admin;
+  // the buyer (and a witness, if they like) sign here. The server keeps the signatures and which words were signed
+  // (AGREEMENT_TERMS: change it whenever the words below change); a signed agreement shows the order as it was signed.
+  var AGREEMENT_TERMS = '2026-12-28';
   function agreement(o) {
     clearTimeout(watch);
     clear();
-    var d = o.delivery;
-    var buyer = deliverTo({ name: d.name })[0] || '';
+    view.appendChild(el('p', { class: 'soft', text: 'Opening the agreement...' }));
+    S.api('store_agreement', { auth: true, query: { number: o.number } }).then(function (r) {
+      if (r.status === 401) { signedOut(); return; }
+      if (!r.data.success) {
+        clear();
+        view.appendChild(el('button', { class: 'btn small', type: 'button', text: '← Back to my orders', onclick: function () { draw(); } }));
+        view.appendChild(el('p', { class: 'msg err', text: r.data.message || 'The agreement could not be opened. Try again.' }));
+        return;
+      }
+      drawAgreement(o, r.data.agreement, false);
+    });
+  }
+
+  function drawAgreement(live, a, justSigned) {
+    clear();
+    var signed = !!a.signed;
+    var o = signed && a.snapshot ? a.snapshot : live;
+    var d = o.delivery || {};
+    var buyer = signed ? a.buyer.name : (deliverTo({ name: d.name })[0] || '');
     var where = [d.address, d.town].filter(Boolean).join(', ');
     var dl = S.deliveryLine(o);
-    var paid = o.receipt ? o.receipt.amount_cents : 0;
+    var paid = o.paid_cents || 0;
     var left = o.balance_cents > 0 ? o.balance_cents : 0;
     view.appendChild(el('div', { class: 'row no-print', style: 'margin-bottom:14px' }, [
       el('button', { class: 'btn small', type: 'button', text: '← Back to my orders', onclick: function () { draw(); } }),
       el('button', { class: 'btn primary small', type: 'button', text: 'Download (print or save as PDF)', onclick: function () { window.print(); } })
     ]));
-    view.appendChild(el('p', { class: 'soft small no-print', style: 'margin:0 0 14px', text: 'Save it as a PDF or print it. Sign it when the goods are handed over, with a witness, and keep a copy.' }));
+    if (justSigned) view.appendChild(el('p', { class: 'ag-done no-print', text: '✓ Signed. Thank you - the agreement is kept with your order. Download a copy for yourself.' }));
+    view.appendChild(el('p', { class: 'soft small no-print', style: 'margin:0 0 14px', text: signed
+      ? 'Signed on the website on ' + S.when(a.signed_at) + '. Save it as a PDF or print it to keep a copy.'
+      : (a.can_sign ? 'Read it, then sign it at the bottom of this page with your finger or the mouse.'
+        : (a.seller ? 'This order cannot be signed on the website now. You can save it as a PDF or print it.'
+          : 'Signing on the website opens soon. Meanwhile you can save it as a PDF or print it.')) }));
     function cell(tag, text, cls) { return el(tag, { class: cls || null, text: text }); }
     function blank(label, value) { return el('div', { class: 'ag-field' }, [el('span', { class: 'ag-label', text: label }), el('span', { class: 'ag-line', text: value || '' })]); }
+    function sigField(label, url, who) {
+      return el('div', { class: 'ag-field' }, [el('span', { class: 'ag-label', text: label }),
+        el('span', { class: 'ag-line ag-sigline' }, [url ? el('img', { class: 'ag-sig', src: url, alt: 'Signature of ' + who }) : null])]);
+    }
     function sign(title, fields) { return el('div', { class: 'ag-sign' }, [el('div', { class: 'rc-label', text: title })].concat(fields)); }
     var items = el('tbody');
-    o.items.forEach(function (i) { items.appendChild(el('tr', {}, [cell('td', i.name), cell('td', String(i.quantity), 'num'), cell('td', S.money(i.line_total_cents), 'num')])); });
+    (o.items || []).forEach(function (i) { items.appendChild(el('tr', {}, [cell('td', i.name), cell('td', String(i.quantity), 'num'), cell('td', S.money(i.line_total_cents), 'num')])); });
     if (dl) items.appendChild(el('tr', { class: 'rc-extra' }, [el('td', { colspan: '2', text: dl[0] }), cell('td', dl[1], 'num')]));
     if (o.discount_cents > 0) items.appendChild(el('tr', { class: 'rc-extra' }, [el('td', { colspan: '2', text: 'Coupon ' + o.coupon_code }), cell('td', '−' + S.money(o.discount_cents), 'num')]));
     var when = o.eta_date ? day(o.eta_date) : 'the day agreed between the Seller and the Buyer';
@@ -291,15 +322,18 @@
       ['Delivery by the Seller', 'The Seller arranges and carries out the delivery of the goods to the delivery address above, on or before ' + when + '. The Seller tells the Buyer in good time if the delivery will be late, and agrees a new day with the Buyer.'],
       ['Risk until handover', 'The goods stay at the Seller\'s risk until they are handed over to the Buyer, or to a person the Buyer names, at the delivery address. Loss of or damage to the goods before the handover is the Seller\'s responsibility.'],
       ['Payment', 'The Buyer pays the total as agreed in the order. ' + (left > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid and ' + S.money(left) + ' is left to pay; the Seller may hold the goods until it is paid, unless both agree otherwise.' : (paid > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid.' : 'The Seller may hold the goods until the total is paid, unless both agree otherwise.'))],
-      ['Checking the goods', 'At the handover the Buyer checks the goods and notes any visible damage or missing item in the delivery record below before signing. A fault that could not be seen at the handover is reported to the Seller as soon as it is found.'],
+      ['Checking the goods', 'At the handover the Buyer checks the goods and notes any visible damage or missing item in the delivery record below. A fault that could not be seen at the handover is reported to the Seller as soon as it is found.'],
       ['If the Buyer is not there', 'If the Buyer, or the person the Buyer named, is not at the delivery address at the agreed time, the Seller contacts the Buyer to agree a new time. A delivery fee for the extra trip may be charged if both agree to it first.'],
       ['If the goods are not delivered', 'If the Seller cannot deliver the goods within 30 days after the agreed day, the Buyer may cancel the order and the Seller refunds what was paid for the goods not delivered.'],
       ['Contact', 'Each party uses the contact details in the order to reach the other; NexaPOS can also be reached through the chat at nexapos.cc.'],
       ['Law', 'This agreement is made under the laws of Kenya. The parties first try to settle any disagreement between themselves; if they cannot, it goes before the courts of Kenya. Nothing in this agreement takes away a right the Buyer has under Kenyan consumer law.'],
-      ['Signing', 'The parties sign below in the presence of the witness. Each keeps a signed copy.']
+      ['Signing', 'The Seller and the Buyer sign below, on the website at nexapos.cc or on paper; a witness may sign beside the Buyer. The parties agree that a signature made on the website binds them as a signature on paper does. Each keeps a copy.']
     ];
     var list = el('ol', { class: 'ag-terms' });
     terms.forEach(function (t) { list.appendChild(el('li', {}, [el('strong', { text: t[0] + '. ' }), document.createTextNode(t[1])])); });
+    var seller = a.seller || null;
+    var witness = signed ? a.witness : null;
+    var signedDay = signed ? S.when(a.signed_at) : '';
     var box = el('article', { class: 'card receipt agreement' }, [
       el('div', { class: 'rc-band' }, [
         el('div', { class: 'rc-brand' }, [el('span', { class: 'rc-logo', text: 'N' }), el('div', {}, [el('strong', { text: 'NexaPOS' }), el('div', { class: 'rc-sub', text: 'nexapos.cc' })])]),
@@ -309,8 +343,8 @@
         el('h2', { class: 'ag-title', text: 'Sale and delivery agreement' }),
         el('dl', { class: 'rc-meta' }, [
           cell('dt', 'Order'), cell('dd', o.number), cell('dt', 'Order date'), cell('dd', S.when(o.created_at)),
-          cell('dt', 'Seller'), cell('dd', 'NexaPOS (nexapos.cc), "the Seller"'),
-          cell('dt', 'Buyer'), cell('dd', (buyer || '________________________') + ', "the Buyer"'),
+          cell('dt', 'Seller'), cell('dd', 'NexaPOS (nexapos.cc)'),
+          cell('dt', 'Buyer'), cell('dd', buyer || '________________________'),
           cell('dt', 'Buyer\'s phone'), cell('dd', d.phone || '________________'),
           cell('dt', 'Deliver to'), cell('dd', where || '________________________'),
           cell('dt', 'Delivery by'), cell('dd', o.eta_date ? day(o.eta_date) : 'The day agreed by both')
@@ -330,15 +364,142 @@
           blank('Received by (name)')
         ]),
         el('div', { class: 'ag-signs' }, [
-          sign('The Seller', [blank('Name'), blank('Signature'), blank('Date')]),
-          sign('The Buyer', [blank('Name', buyer), blank('ID / passport no.'), blank('Signature'), blank('Date')]),
-          sign('Witness', [blank('Name'), blank('ID / passport no.'), blank('Phone'), blank('Signature'), blank('Date')])
+          sign('The Seller', [blank('Name', seller ? seller.name : ''), sigField('Signature', seller ? seller.signature : null, 'the Seller'), blank('Date', signedDay)]),
+          sign('The Buyer', [blank('Name', buyer), blank('ID / passport no.', signed ? a.buyer.id_no : ''), sigField('Signature', signed ? a.buyer.signature : null, 'the Buyer'), blank('Date', signedDay)]),
+          sign('Witness', [blank('Name', witness ? witness.name : ''), blank('ID / passport no.', witness ? witness.id_no : ''), blank('Phone', witness ? witness.phone : ''), sigField('Signature', witness ? witness.signature : null, 'the witness'), blank('Date', witness ? signedDay : '')])
         ]),
-        el('p', { class: 'rc-thanks', text: 'NexaPOS · nexapos.cc · Agreement AG-' + o.number })
+        el('p', { class: 'rc-thanks', text: 'NexaPOS · nexapos.cc · Agreement AG-' + o.number + (signed ? ' · signed on the website ' + signedDay + ' · fingerprint ' + a.fingerprint : '') })
       ])
     ]);
     view.appendChild(box);
+    var form = !signed && a.can_sign ? signForm(live, buyer) : null;
+    if (form) { view.appendChild(form.box); form.ready(); }
     window.scrollTo(0, 0);
+  }
+
+  /** The signing part under an unsigned agreement: the buyer's name, ID and signature, an optional witness, "I agree". */
+  function signForm(o, buyerName) {
+    var message = el('p', { class: 'msg', role: 'status' });
+    function say(text, ok) { message.className = 'msg ' + (ok ? 'ok' : 'err'); message.textContent = text; }
+    var name = el('input', { id: 'ag-name', type: 'text', maxlength: '120', autocomplete: 'name', value: buyerName });
+    var idNo = el('input', { id: 'ag-id', type: 'text', maxlength: '40', autocomplete: 'off' });
+    var pad = signaturePad('Your signature');
+    var wName = el('input', { id: 'ag-wname', type: 'text', maxlength: '120', autocomplete: 'off' });
+    var wId = el('input', { id: 'ag-wid', type: 'text', maxlength: '40', autocomplete: 'off' });
+    var wPhone = el('input', { id: 'ag-wphone', type: 'tel', maxlength: '30', autocomplete: 'off' });
+    var wPad = signaturePad('Witness signature');
+    var wBox = el('div', { class: 'ag-witness', hidden: true }, [
+      el('label', { for: 'ag-wname', text: 'Witness full name' }), wName,
+      el('label', { for: 'ag-wid', text: 'Witness ID / passport no. (optional)' }), wId,
+      el('label', { for: 'ag-wphone', text: 'Witness phone (optional)' }), wPhone,
+      wPad.box
+    ]);
+    var wToggle = el('button', { class: 'btn small', type: 'button', text: '+ Add a witness (optional)', style: 'margin-top:14px' });
+    wToggle.addEventListener('click', function () {
+      wBox.hidden = !wBox.hidden;
+      wToggle.textContent = wBox.hidden ? '+ Add a witness (optional)' : '− Remove the witness';
+      if (wBox.hidden) { wName.value = ''; wId.value = ''; wPhone.value = ''; }
+      wPad.fit();
+    });
+    var agree = el('input', { id: 'ag-agree', type: 'checkbox' });
+    var go = el('button', { class: 'btn primary', type: 'button', text: '✍ Sign the agreement', style: 'margin-top:14px' });
+    go.addEventListener('click', function () {
+      var witness = !wBox.hidden;
+      if (name.value.trim().length < 2) { say('Write your full name.'); name.focus(); return; }
+      if (!pad.signed()) { say('Sign in your box with your finger or the mouse.'); return; }
+      if (witness && (wName.value.trim().length < 2 || !wPad.signed())) { say('The witness writes their full name and signs in their box, or remove the witness.'); return; }
+      if (!agree.checked) { say('Tick the box to say you have read the agreement and agree to it.'); return; }
+      var body = { number: o.number, terms_version: AGREEMENT_TERMS, agree: true, buyer_name: name.value.trim(), buyer_id_no: idNo.value.trim(), buyer_signature: pad.png() };
+      if (witness) { body.witness_name = wName.value.trim(); body.witness_id_no = wId.value.trim(); body.witness_phone = wPhone.value.trim(); body.witness_signature = wPad.png(); }
+      go.disabled = true;
+      message.className = 'msg'; message.textContent = 'Signing...';
+      S.api('store_sign_agreement', { auth: true, body: body }).then(function (r) {
+        go.disabled = false;
+        if (r.status === 401) { signedOut(); return; }
+        if (!r.data.success) { say(r.data.message || 'It could not be signed. Try again.'); return; }
+        o.agreement_signed_at = r.data.agreement.signed_at;
+        drawAgreement(o, r.data.agreement, true);
+      });
+    });
+    var box = el('section', { class: 'card ag-form no-print' }, [
+      el('h2', { style: 'margin:0 0 4px;font-size:18px', text: 'Sign this agreement' }),
+      el('p', { class: 'soft small', style: 'margin:0', text: 'Your signature goes on the agreement above, beside the seller\'s. Once signed it cannot be changed.' }),
+      el('label', { for: 'ag-name', text: 'Your full name' }), name,
+      el('label', { for: 'ag-id', text: 'ID / passport no. (optional)' }), idNo,
+      pad.box,
+      wToggle, wBox,
+      el('label', { class: 'ag-agree', for: 'ag-agree' }, [agree, document.createTextNode(' I have read this agreement and I agree to it.')]),
+      go, message
+    ]);
+    return { box: box, ready: function () { pad.fit(); } };
+  }
+
+  /** A box to sign in with a finger, pen or mouse; png() gives the signature on white, at most 900 pixels wide. */
+  function signaturePad(label) {
+    var canvas = el('canvas', { class: 'ag-pad', role: 'img', 'aria-label': label + ': sign here with your finger or the mouse' });
+    var ctx = null;
+    var ink = 0;
+    var last = null;
+    function fit() {
+      var w = canvas.clientWidth;
+      var h = canvas.clientHeight;
+      if (!w || !h) return;
+      var r = window.devicePixelRatio || 1;
+      canvas.width = Math.round(w * r);
+      canvas.height = Math.round(h * r);
+      ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ink = 0;
+      last = null;
+    }
+    function point(e) {
+      var b = canvas.getBoundingClientRect();
+      var s = canvas.width / (b.width || 1);
+      return { x: (e.clientX - b.left) * s, y: (e.clientY - b.top) * s, s: s };
+    }
+    canvas.addEventListener('pointerdown', function (e) {
+      if (!ctx) fit();
+      if (!ctx) return;
+      e.preventDefault();
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* old browsers */ }
+      last = point(e);
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(last.x, last.y, 1.3 * last.s, 0, Math.PI * 2); ctx.fill();
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!last) return;
+      e.preventDefault();
+      var p = point(e);
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.6 * p.s; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ink += Math.sqrt((p.x - last.x) * (p.x - last.x) + (p.y - last.y) * (p.y - last.y)) / p.s;
+      last = p;
+    });
+    function end() { last = null; }
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('lostpointercapture', end);
+    var box = el('div', { class: 'ag-padbox' }, [
+      el('div', { class: 'ag-padhead' }, [el('span', { class: 'ag-label', text: label }), el('button', { class: 'btn small', type: 'button', text: 'Clear', onclick: function () { fit(); } })]),
+      canvas,
+      el('div', { class: 'ag-padline soft small', text: 'Sign above the line' })
+    ]);
+    return {
+      box: box,
+      fit: fit,
+      signed: function () { return ink > 60; },
+      png: function () {
+        var w = Math.min(canvas.width, 900);
+        var h = Math.max(20, Math.round(canvas.height * w / canvas.width));
+        var out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        var c = out.getContext('2d');
+        c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+        c.drawImage(canvas, 0, 0, w, h);
+        return out.toDataURL('image/png');
+      }
+    };
   }
 
   /** The receipt's QR code (drawn here with /lite/qrcode.js, nothing sent anywhere); null if it cannot be drawn. */
@@ -404,7 +565,7 @@
         if (d.authorization_url && /^https:\/\//.test(d.authorization_url)) window.location.href = d.authorization_url;
       }) }) : null,
       o.receipt ? el('button', { class: 'btn primary small', type: 'button', text: '🧾 Receipt', onclick: function () { receipt(o); } }) : null,
-      AGREEMENT_STATUSES.indexOf(o.status) !== -1 ? el('button', { class: 'btn small', type: 'button', text: '📄 Delivery agreement', onclick: function () { agreement(o); } }) : null,
+      AGREEMENT_STATUSES.indexOf(o.status) !== -1 || o.agreement_signed_at ? el('button', { class: 'btn small', type: 'button', text: o.agreement_signed_at ? '📄 Delivery agreement ✓ signed' : '📄 Delivery agreement', onclick: function () { agreement(o); } }) : null,
       o.status === 'pending_payment' ? el('button', { class: 'btn small', type: 'button', text: 'Check payment', onclick: act('store_check_order', 'Checking...', function (d) {
         if (d.order.status === o.status) { message.className = 'msg'; message.textContent = 'No payment has come through yet.'; } else { draw(); }
       }) }) : null,

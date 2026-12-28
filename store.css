@@ -360,6 +360,21 @@ body.lb-open { overflow: hidden; }
 .ag-sign { padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
 .ag-sign .ag-field { margin-top: 16px; }
 @media (max-width: 640px) { .ag-signs { grid-template-columns: 1fr; } }
+/* (owner 2026-12-28) signing on the website: signatures on the agreement, and the signing boxes under it */
+.ag-sigline { display: flex; align-items: flex-end; min-height: 22px; }
+.ag-sig { display: block; max-width: 100%; max-height: 54px; background: #fff; border-radius: 6px; } /* white: readable on the dark-mode card too */
+.ag-done { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--ok-bg, #ecfdf5); color: var(--ok-ink); font-weight: 600; }
+.ag-form { max-width: 720px; margin-top: 16px; }
+.ag-form label { display: block; margin-top: 12px; }
+.ag-form input[type=text], .ag-form input[type=tel] { width: 100%; }
+.ag-padbox { margin-top: 14px; }
+.ag-padhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.ag-pad { display: block; width: 100%; height: 150px; background: #fff; border: 1px dashed #9ca3af; border-radius: 12px; touch-action: none; cursor: crosshair; }
+.ag-padline { margin: 4px 2px 0; }
+.ag-witness { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ag-witness[hidden] { display: none; }
+.ag-form .ag-agree { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; font-weight: 600; }
+.ag-form .ag-agree input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; padding: 0; }
 @media print {
   header.site, footer.site, .no-print, .nxc { display: none !important; }
   .agreement .ag-signs { grid-template-columns: repeat(3, 1fr); }
