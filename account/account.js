@@ -100,7 +100,12 @@
       box.appendChild(couponSpot);
       myCoupons(couponSpot);
       if (r.data.orders.length === 0) { box.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'No orders yet.' }), el('a', { class: 'btn primary', href: '/shop/', text: 'Go to the shop' })])); return; }
-      r.data.orders.forEach(function (o) { box.appendChild(orderCard(o)); });
+      // (owner 2026-12-28: "when users dashboard has shown delivered they dont have to go to reviews page") a delivered
+      // order has its review forms right on it; a product bought twice is reviewed on its newest delivered order
+      var canReview = {};
+      (r.data.reviewable || []).forEach(function (item) { canReview[item.product_id] = item; });
+      var reviewShown = {};
+      r.data.orders.forEach(function (o) { box.appendChild(orderCard(o, canReview, reviewShown)); });
       if (!watchPrompts(r.data.orders, 0)) watchPayments(r.data.orders, 0);
     });
   }
@@ -236,7 +241,7 @@
     window.scrollTo(0, 0);
   }
 
-  function orderCard(o) {
+  function orderCard(o, canReview, reviewShown) {
     var card = el('article', { class: 'card order' });
     var message = el('p', { class: 'msg', role: 'status' });
     function act(action, busyText, after) {
@@ -322,6 +327,14 @@
     card.appendChild(el('div', { class: 'total' }, [el('span', { text: feeLine ? 'Total' : 'Total (shipping included)' }), el('span', { text: S.money(o.total_cents) + (o.delivery_fee_pending ? ' + delivery' : '') })]));
     var d = o.delivery;
     card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town + (d.notes ? ' · ' + d.notes : '') }));
+    if (o.status === 'delivered' && canReview) {
+      var toReview = [];
+      o.items.forEach(function (i) {
+        var item = i.product_id !== null && i.product_id !== undefined ? canReview[i.product_id] : null;
+        if (item && !reviewShown[item.product_id]) { reviewShown[item.product_id] = true; toReview.push(item); }
+      });
+      if (toReview.length) card.appendChild(orderReviews(toReview));
+    }
     var history = el('ol', { class: 'history' });
     o.history.slice().reverse().forEach(function (h) {
       history.appendChild(el('li', {}, [
@@ -442,24 +455,85 @@
     });
   }
 
-  function reviewCard(item) {
-    var rating = item.auto ? 0 : (item.rating || 0);
+  /** The review forms on a delivered order: open for what is not reviewed yet, a short line (with Edit) for the rest. */
+  function orderReviews(items) {
+    var waiting = items.filter(function (item) { return !item.rating || item.auto; }).length;
+    var box = el('div', { class: 'order-reviews' }, [
+      el('h3', { text: waiting ? (items.length === 1 ? 'Review what you bought' : 'Review what you bought (' + waiting + ' of ' + items.length + ' to go)') : 'Your reviews' }),
+      waiting ? el('p', { class: 'soft small', style: 'margin:0 0 6px', text: 'Your stars and words help other buyers. What you type is kept on this device until you post it.' }) : null
+    ]);
+    items.forEach(function (item) {
+      if (!item.rating || item.auto || hasDraft(item)) { box.appendChild(reviewCard(item, true)); return; }
+      var line = el('div', { class: 'review-done' }, [
+        el('span', { text: '✓ ' + item.name + ' · ' + '★'.repeat(item.rating) + '☆'.repeat(5 - item.rating) }),
+        el('button', { class: 'btn small', type: 'button', text: 'Edit review', onclick: function () { box.replaceChild(reviewCard(item, true), line); } })
+      ]);
+      box.appendChild(line);
+    });
+    return box;
+  }
+
+  // ---- a review being written is kept on this device (owner 2026-12-28: "save user revies as they type beforeposting so they
+  // can servive a refresh"): stars, words and photos, per account and product, until it is posted (or 30 days pass)
+  var DRAFT_DAYS = 30;
+  function draftKey(item) { return 'nexapos.shop.reviewDraft.' + ((me && (me.username || me.email)) || '') + '.' + item.product_id; }
+  function readDraft(item) {
+    try {
+      var d = JSON.parse(window.localStorage.getItem(draftKey(item)) || 'null');
+      if (!d || typeof d !== 'object' || !(Date.now() - (d.at || 0) < DRAFT_DAYS * 86400000)) return null;
+      return {
+        rating: d.rating >= 1 && d.rating <= 5 ? Math.round(d.rating) : 0,
+        body: typeof d.body === 'string' ? d.body.slice(0, 1000) : '',
+        photos: Array.isArray(d.photos) ? d.photos.filter(function (id) { return typeof id === 'number' && id > 0; }).slice(0, 4) : [],
+        previews: d.previews && typeof d.previews === 'object' ? d.previews : {}
+      };
+    } catch (e) { return null; }
+  }
+  function hasDraft(item) { return readDraft(item) !== null; }
+  function forgetDraft(item) { try { window.localStorage.removeItem(draftKey(item)); } catch (e) { /* private mode */ } }
+  function keepDraft(item, rating, body, photos, previews) {
+    var same = rating === (item.auto ? 0 : (item.rating || 0)) && body === (item.body || '') && photos.join(',') === (item.images || []).join(',');
+    if (same) { forgetDraft(item); return; }
+    var kept = {};
+    photos.forEach(function (id) { if (previews[id]) kept[id] = previews[id]; });
+    var d = { rating: rating, body: body, photos: photos, previews: kept, at: Date.now() };
+    try { window.localStorage.setItem(draftKey(item), JSON.stringify(d)); }
+    catch (e) {
+      // a full device: keep the words and stars at least (the photos stay attached; only their preview is not kept)
+      try { d.previews = {}; window.localStorage.setItem(draftKey(item), JSON.stringify(d)); } catch (e2) { /* private mode */ }
+    }
+  }
+
+  function reviewCard(item, inline) {
+    var draft = readDraft(item);
+    var rating = draft && draft.rating ? draft.rating : (item.auto ? 0 : (item.rating || 0));
     var stars = el('div', { class: 'star-pick', role: 'radiogroup', 'aria-label': 'Stars for ' + item.name });
     function drawStars() {
       while (stars.firstChild) stars.removeChild(stars.firstChild);
       for (var n = 1; n <= 5; n++) {
         (function (n) {
-          stars.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': rating === n ? 'true' : 'false', 'aria-label': n + (n === 1 ? ' star' : ' stars'), text: n <= rating ? '★' : '☆', onclick: function () { rating = n; drawStars(); } }));
+          stars.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': rating === n ? 'true' : 'false', 'aria-label': n + (n === 1 ? ' star' : ' stars'), text: n <= rating ? '★' : '☆', onclick: function () { rating = n; drawStars(); keep(); } }));
         })(n);
       }
     }
     drawStars();
     var text = el('textarea', { maxlength: '1000', rows: '3', placeholder: 'What did you think? (optional)', 'aria-label': 'Your review of ' + item.name });
-    text.value = item.body || '';
+    text.value = draft ? draft.body : (item.body || '');
     var message = el('p', { class: 'msg', role: 'status' });
     // photos with the review (up to 4): shrunk on the phone, sent when chosen, kept with the review when it is posted
-    var photos = (item.images || []).slice();
-    var previews = {};   // a photo just added shows from this phone: the shop serves it only once the review is posted
+    var photos = draft ? draft.photos.slice() : (item.images || []).slice();
+    var previews = draft ? draft.previews : {};   // a photo just added shows from this phone: the shop serves it only once the review is posted
+    function keep() { keepDraft(item, rating, text.value, photos, previews); }
+    text.addEventListener('input', keep);
+    var draftNote = draft ? el('p', { class: 'note info' }, [
+      'We kept the review you were writing. Post it when you are ready. ',
+      el('button', { class: 'linkish', type: 'button', text: 'Start again', onclick: function () {
+        forgetDraft(item);
+        rating = item.auto ? 0 : (item.rating || 0); text.value = item.body || ''; photos = (item.images || []).slice(); previews = {};
+        drawStars(); drawPhotos();
+        if (draftNote.parentNode) draftNote.parentNode.removeChild(draftNote);
+      } })
+    ]) : null;
     var photoBox = el('div', { class: 'review-photos' });
     var file = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: function () {
       var files = Array.prototype.slice.call(file.files || []);
@@ -474,7 +548,7 @@
           if (r.status === 401) { signedOut(); return; }
           if (!r.data.success) { message.className = 'msg err'; message.textContent = r.data.message || 'The photo could not be added.'; return; }
           previews[r.data.id] = shrunk;
-          photos.push(r.data.id); drawPhotos();
+          photos.push(r.data.id); drawPhotos(); keep();
           message.className = 'msg'; message.textContent = 'Photo added. Post the review to share it.';
           next();
         }, function (e) { message.className = 'msg err'; message.textContent = e.message; });
@@ -483,9 +557,15 @@
     function drawPhotos() {
       while (photoBox.firstChild) photoBox.removeChild(photoBox.firstChild);
       photos.forEach(function (imageId, i) {
+        var img = el('img', { src: previews[imageId] || S.imageUrl(imageId), alt: 'Your photo ' + (i + 1) });
+        // a kept photo whose preview was not kept (the shop serves it only once posted): a plain tile, still attached
+        img.onerror = function () {
+          img.onerror = null;
+          if (img.parentNode) img.parentNode.replaceChild(el('span', { class: 'photo-kept', role: 'img', 'aria-label': 'Photo ' + (i + 1) + ' (added)', text: '📷' }), img);
+        };
         photoBox.appendChild(el('span', { class: 'review-photo' }, [
-          el('img', { src: previews[imageId] || S.imageUrl(imageId), alt: 'Your photo ' + (i + 1) }),
-          el('button', { type: 'button', 'aria-label': 'Remove photo ' + (i + 1), text: '✕', onclick: function () { photos.splice(i, 1); drawPhotos(); } })
+          img,
+          el('button', { type: 'button', 'aria-label': 'Remove photo ' + (i + 1), text: '✕', onclick: function () { photos.splice(i, 1); drawPhotos(); keep(); } })
         ]));
       });
       addPhoto.hidden = photos.length >= 4;
@@ -500,11 +580,16 @@
         if (r.status === 401) { signedOut(); return; }
         message.className = 'msg ' + (r.data.success ? 'ok' : 'err');
         message.textContent = r.data.success ? 'Thank you for your review.' : (r.data.message || 'It could not be saved.');
-        if (r.data.success) { item.rating = rating; item.auto = false; save.textContent = 'Update review'; }
+        if (r.data.success) {
+          item.rating = rating; item.auto = false; item.body = text.value; item.images = photos.slice();
+          forgetDraft(item); save.textContent = 'Update review';
+          if (draftNote && draftNote.parentNode) draftNote.parentNode.removeChild(draftNote);
+        }
       });
     } });
-    return el('div', { class: 'card order' }, [
+    return el('div', { class: inline ? 'review-inline' : 'card order' }, [
       el('h3', {}, [el('a', { href: '/shop/#/p/' + item.product_id, text: item.name })]),
+      draftNote,
       item.hidden ? el('p', { class: 'note warn', text: 'Your review of this item is not shown in the shop.' }) : null,
       item.auto ? el('p', { class: 'note info', text: 'This item got an automatic 5-star rating because no review came within 5 days of delivery (the shop shows it as automatic). Give your own stars and words any time.' }) : null,
       el('p', { class: 'soft small', style: 'margin:0 0 4px', text: 'Your stars' }), stars, text, photoBox,

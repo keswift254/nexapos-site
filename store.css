@@ -226,6 +226,15 @@ body.lb-open { overflow: hidden; }
 .star-bar .bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .star-bar .bar span { display: block; height: 100%; background: #f59e0b; }
 .star-pick button { font-size: 32px; }
+/* (owner 2026-12-28) a delivered order has its review forms on it; a review being written is kept on the device */
+.order-reviews { margin: 12px 0 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--accent-soft); }
+.order-reviews h3 { margin: 0 0 4px; font-size: 16px; }
+.review-inline { padding: 10px 0; border-top: 1px solid var(--border); }
+.order-reviews > h3 + .review-inline, .order-reviews > p + .review-inline { border-top: 0; }
+.review-inline h3 { margin: 0 0 6px; font-size: 15px; }
+.review-done { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); }
+.linkish { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.review-photos .photo-kept { width: 84px; height: 84px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); border: 1px dashed var(--border); font-size: 28px; }
 
 /* cart and checkout */
 .layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; }
