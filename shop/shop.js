@@ -615,7 +615,8 @@
     payChoices.push(choice('request', 'Send an order request', 'We confirm your order first, then send you the payment details here and by email.'));
     var form = el('form', { class: 'card' }, [
       el('h2', { text: 'Delivery' }),
-      el('p', { class: 'soft small', text: 'Signed in as ' + me.email }),
+      // (owner 2026-12-28) never the email on screen: the username, only its first and last letters
+      el('p', { class: 'soft small', text: me.username ? 'Signed in as ' + (me.username.length <= 2 ? me.username.charAt(0) + '•••' : me.username.charAt(0) + '•••' + me.username.slice(-1)) : 'Signed in' }),
       summary, fieldsBox,
       el('label', { for: 'd-region', text: 'Delivery town (for the last-mile delivery fee)' }), region, picked
     ].concat(notes.nodes, [

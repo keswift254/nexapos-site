@@ -324,6 +324,27 @@ body.lb-open { overflow: hidden; }
 .rc-row.left { font-weight: 800; color: #b45309; }
 .rc-ship { margin-top: 14px; font-size: 14px; line-height: 1.5; }
 .rc-thanks { text-align: center; margin: 18px 0 0; font-size: 13px; color: var(--ink-soft); }
+/* (owner 2026-12-28) the receipt's QR code, and the check it opens */
+.rc-check { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border); font-size: 14px; }
+.rc-qr { width: 112px; height: 112px; flex: none; image-rendering: pixelated; background: #fff; border-radius: 6px; }
+.rc-verify { max-width: 520px; text-align: center; }
+.rc-verify h2 { margin: 6px 0 6px; font-size: 20px; }
+.rc-verify .rc-meta { text-align: left; margin: 12px auto 0; max-width: 360px; border-bottom: 0; padding-bottom: 0; }
+.rc-verify-mark { width: 56px; height: 56px; margin: 4px auto 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; background: #dcfce7; color: #15803d; }
+.rc-verify.bad .rc-verify-mark { background: #fee2e2; color: #b91c1c; }
+/* (owner 2026-12-28 "the recipt generated has issues") on small phones the header and the amounts were cut off */
+.rc-band { flex-wrap: wrap; }
+.rc-title { min-width: 0; overflow-wrap: anywhere; }
+.rc-items td:first-child { overflow-wrap: anywhere; }
+.rc-check > div { flex: 1 1 150px; min-width: 0; }
+@media (max-width: 380px) {
+  .rc-title { text-align: left; }
+  .rc-title strong { letter-spacing: 1px; }
+  .rc-items { font-size: 12px; }
+  .rc-items .num { padding-left: 4px; }
+  .rc-items tfoot td { font-size: 15px; }
+  .rc-check { flex-wrap: wrap; }
+}
 @media (max-width: 480px) { .rc-band, .rc-body { padding-left: 14px; padding-right: 14px; } .rc-items { font-size: 13px; } }
 @media print {
   header.site, footer.site, .no-print, .nxc { display: none !important; }

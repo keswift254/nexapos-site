@@ -11,8 +11,22 @@
 
   function clear() { while (view.firstChild) view.removeChild(view.firstChild); }
 
+  // (owner 2026-12-28 "I dont want the users email displayed anywhere lets use thier username and if possible hide it again
+  // only show the first and last letters") e.g. "w•••1"; the same as the server's Store::maskedUsername
+  function hidden(u) { u = String(u || ''); return u === '' ? '' : u.length <= 2 ? u.charAt(0) + '•••' : u.charAt(0) + '•••' + u.slice(-1); }
+  function hiddenEmail(e) { e = String(e || ''); var at = e.lastIndexOf('@'); return at < 1 ? hidden(e) : hidden(e.slice(0, at)) + e.slice(at); }
+  /** Where an order goes, without empty parts (was "Amina, · ,") and without a name that is really an email. */
+  function deliverTo(d) {
+    var name = String(d.name || '').trim();
+    if (name.indexOf('@') !== -1 || name === 'Buyer') name = '';
+    return [[name, d.phone].filter(Boolean).join(', '), [d.address, d.town].filter(Boolean).join(', ')].filter(Boolean);
+  }
+
   function start() {
     clear();
+    // (owner 2026-12-28) a receipt's QR code opens /account/#check=R-NUMBER.CODE: anyone may check it, signed in or not
+    var check = /^#check=(R-[A-Za-z0-9-]{4,40})\.([0-9a-fA-F]{16})$/.exec(location.hash);
+    if (check) { receiptCheck(check[1], check[2]); return; }
     if (!S.token()) { signedOut(); return; }
     S.api('store_me', { auth: true }).then(function (r) {
       if (r.status === 401 || !r.data.success) { if (r.status === 0) { offline(); return; } signedOut(); return; }
@@ -67,7 +81,7 @@
     clearTimeout(watch);
     clear();
     view.appendChild(el('div', { class: 'row', style: 'justify-content:space-between' }, [
-      el('div', {}, [el('h1', { text: 'Account' }), el('p', { class: 'soft', style: 'margin:0', text: me.email })]),
+      el('div', {}, [el('h1', { text: 'Account' }), el('p', { class: 'soft', style: 'margin:0', text: me.username ? 'Signed in as ' + hidden(me.username) : '' })]),
       el('button', { class: 'btn small', type: 'button', text: 'Sign out', onclick: function () { S.api('store_sign_out', { auth: true, body: {} }).then(function () { S.setToken(null); banner = null; start(); }); } })
     ]));
     if (banner) view.appendChild(el('p', { class: 'note ' + banner.kind, style: 'margin-top:14px', text: banner.text }));
@@ -204,7 +218,8 @@
         el('dl', { class: 'rc-meta' }, [
           cell('dt', 'Date'), cell('dd', S.when(r.paid_at)),
           cell('dt', 'Order'), cell('dd', o.number),
-          cell('dt', 'Customer'), cell('dd', d.name + (me ? ' · ' + me.email : '')),
+          // (owner 2026-12-28 "customer just repeats the email twice") the partly hidden username only, never the email
+          cell('dt', 'Customer'), cell('dd', me && me.username ? hidden(me.username) : (deliverTo({ name: d.name })[0] || '-')),
           cell('dt', 'Paid by'), cell('dd', r.payments ? (r.payments.length === 1 ? '1 payment' : r.payments.length + ' payments') : r.method + (r.reference ? ' (' + r.reference + ')' : ''))
         ])
       ])
@@ -234,11 +249,59 @@
       payRow('Paid', S.money(r.amount_cents), 'paid');
     }
     body.appendChild(pay);
-    body.appendChild(el('div', { class: 'rc-ship' }, [el('div', { class: 'rc-label', text: 'Deliver to' }),
-      el('div', { text: d.name + ', ' + d.phone }), el('div', { text: [d.address, d.town].filter(Boolean).join(', ') })]));
+    var where = deliverTo(d);
+    if (where.length) body.appendChild(el('div', { class: 'rc-ship' }, [el('div', { class: 'rc-label', text: 'Deliver to' })].concat(where.map(function (line) { return el('div', { text: line }); }))));
+    // (owner 2026-12-28 "add a qr code to it") scanning it asks the NexaPOS server whether this receipt is genuine
+    var qr = receiptQr(r.check_url);
+    if (qr) body.appendChild(el('div', { class: 'rc-check' }, [qr, el('div', {}, [el('strong', { text: 'Scan to check this receipt' }),
+      el('div', { class: 'soft small', text: 'The code checks with the NexaPOS server that this receipt is genuine.' })])]));
     body.appendChild(el('p', { class: 'rc-thanks', text: 'Thank you for shopping with NexaPOS · nexapos.cc' }));
     view.appendChild(box);
     window.scrollTo(0, 0);
+  }
+
+  /** The receipt's QR code (drawn here with /lite/qrcode.js, nothing sent anywhere); null if it cannot be drawn. */
+  function receiptQr(url) {
+    if (!url || typeof window.qrcode !== 'function') return null;
+    try {
+      var q = window.qrcode(0, 'M');
+      q.addData(url);
+      q.make();
+      return el('img', { class: 'rc-qr', src: q.createDataURL(4, 2), alt: 'QR code to check this receipt with NexaPOS' });
+    } catch (e) { return null; }
+  }
+
+  /** (owner 2026-12-28 "when the qr code is scanned it just shows the reciet is authentic .. it checks against nexapos servers") */
+  function receiptCheck(number, code) {
+    clear();
+    view.appendChild(el('h1', { text: 'Receipt check' }));
+    var out = el('div', { class: 'card rc-verify', role: 'status' }, [el('p', { class: 'soft', text: 'Checking with the NexaPOS server...' })]);
+    view.appendChild(out);
+    view.appendChild(el('p', { class: 'soft small', style: 'margin-top:14px' }, [el('a', { href: '/shop/#/', text: 'Go to the NexaPOS shop' })]));
+    S.api('store_receipt_check', { query: { r: number, c: code } }).then(function (r) {
+      while (out.firstChild) out.removeChild(out.firstChild);
+      if (r.status === 0) {
+        out.appendChild(el('p', { text: 'No connection, so the receipt could not be checked. Check your internet and try again.' }));
+        out.appendChild(el('button', { class: 'btn', type: 'button', text: 'Try again', onclick: function () { receiptCheck(number, code); } }));
+        return;
+      }
+      if (!r.data.success || r.data.authentic !== true || !r.data.receipt) {
+        out.className = 'card rc-verify bad';
+        out.appendChild(el('div', { class: 'rc-verify-mark', 'aria-hidden': 'true', text: '✗' }));
+        out.appendChild(el('h2', { text: 'Not confirmed' }));
+        out.appendChild(el('p', { text: r.data.message || 'This receipt could not be checked. Scan the code on the receipt again, or ask the shop.' }));
+        return;
+      }
+      var x = r.data.receipt;
+      out.className = 'card rc-verify ok';
+      out.appendChild(el('div', { class: 'rc-verify-mark', 'aria-hidden': 'true', text: '✓' }));
+      out.appendChild(el('h2', { text: 'Authentic NexaPOS receipt' }));
+      out.appendChild(el('p', { class: 'soft', text: 'Checked just now with the NexaPOS server. The receipt you were shown should say the same:' }));
+      var meta = [el('dt', { text: 'Receipt' }), el('dd', { text: x.number }), el('dt', { text: 'Order' }), el('dd', { text: x.order_number }),
+        el('dt', { text: 'Paid on' }), el('dd', { text: S.when(x.paid_at) }), el('dt', { text: 'Amount paid' }), el('dd', { text: S.money(x.amount_cents) })];
+      if (x.balance_cents > 0) meta.push(el('dt', { text: 'Left to pay' }), el('dd', { text: S.money(x.balance_cents) }));
+      out.appendChild(el('dl', { class: 'rc-meta' }, meta));
+    });
   }
 
   function orderCard(o, canReview, reviewShown) {
@@ -326,7 +389,8 @@
     if (o.discount_cents > 0) card.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: 'Coupon ' + o.coupon_code }), el('span', { text: '−' + S.money(o.discount_cents) })]));
     card.appendChild(el('div', { class: 'total' }, [el('span', { text: feeLine ? 'Total' : 'Total (shipping included)' }), el('span', { text: S.money(o.total_cents) + (o.delivery_fee_pending ? ' + delivery' : '') })]));
     var d = o.delivery;
-    card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town + (d.notes ? ' · ' + d.notes : '') }));
+    var where = deliverTo(d).concat(d.notes ? [d.notes] : []);
+    if (where.length) card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + where.join(' · ') }));
     if (o.status === 'delivered' && canReview) {
       var toReview = [];
       o.items.forEach(function (i) {
@@ -637,10 +701,21 @@
   function profile(box) {
     box.appendChild(el('div', { class: 'card', style: 'max-width:520px' }, [
       el('h2', { style: 'margin:4px 0 8px;font-size:18px', text: 'My profile' }),
-      me.username ? el('p', {}, [el('span', { class: 'soft small', text: 'Your username' }), el('br'), el('strong', { text: me.username }),
-        el('span', { class: 'soft small', style: 'display:block', text: 'Your reviews show it partly hidden (' + (me.username.length <= 4 ? me.username.slice(0, 1) + '•••' : me.username.slice(0, 2) + '•••' + me.username.slice(-2)) + '); never your email or name.' })]) : null,
-      el('p', {}, [el('span', { class: 'soft small', text: 'Your email' }), el('br'), el('strong', { text: me.email })])
+      me.username ? el('p', {}, [el('span', { class: 'soft small', text: 'Your username' }), el('br'), shown(me.username, hidden(me.username)),
+        el('span', { class: 'soft small', style: 'display:block', text: 'Your reviews and receipts show only its first and last letters (' + hidden(me.username) + '); never your email or name.' })]) : null,
+      el('p', {}, [el('span', { class: 'soft small', text: 'Your email' }), el('br'), shown(me.email, hiddenEmail(me.email))])
     ]));
+  }
+
+  /** (owner 2026-12-28) partly hidden on screen; "Show" for the person themself. */
+  function shown(full, part) {
+    var text = el('strong', { text: part });
+    var button = el('button', { class: 'linkish', type: 'button', style: 'margin-left:8px', text: 'Show', 'aria-pressed': 'false' });
+    button.onclick = function () {
+      var open = button.getAttribute('aria-pressed') !== 'true';
+      text.textContent = open ? full : part; button.textContent = open ? 'Hide' : 'Show'; button.setAttribute('aria-pressed', open ? 'true' : 'false');
+    };
+    return el('span', {}, [text, button]);
   }
 
   function security() {
