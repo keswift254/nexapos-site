@@ -143,6 +143,7 @@
 
   /** What the customer reads when money for an order arrived (paid in parts: what is paid and what is left). */
   function paidWords(o) {
+    if (o.invoice) return 'Payment received for order ' + o.number + '. Thank you! Your receipt is on the order and in your email.';
     if (o.parts && o.balance_cents > 0) return 'Payment received for order ' + o.number + ': ' + S.money(o.paid_cents) + ' paid, ' + S.money(o.balance_cents) + ' left to pay. Your receipt is on the order and in your email.';
     return 'Payment received for order ' + o.number + '. Thank you! Your receipt is on the order and in your email.';
   }
@@ -205,7 +206,8 @@
     ]));
     // (owner 2026-12-21 "the receipts ... too plain") a branded receipt: header with the PAID badge, the details, an items
     // table, the payment, where it goes; prints on one clean page
-    var part = !!(r.payments && r.balance_cents > 0);
+    // (owner 2026-12-29) a recorded sale with an invoiced balance: PART PAID, but the balance is not shown
+    var part = !!(r.payments && (r.balance_cents > 0 || r.part_payment));
     function cell(tag, text, cls) { return el(tag, { class: cls || null, text: text }); }
     var box = el('article', { class: 'card receipt' }, [
       el('div', { class: 'rc-band' }, [
@@ -214,7 +216,7 @@
       ]),
       el('div', { class: 'rc-body' }, [
         el('div', { class: 'rc-status' }, [el('span', { class: 'rc-badge' + (part ? ' part' : ''), text: part ? 'PART PAID' : 'PAID' }),
-          el('span', { class: 'soft small', text: part ? 'Thank you - the rest is shown below.' : 'Thank you for your order!' })]),
+          el('span', { class: 'soft small', text: r.part_payment ? 'Thank you - partial payment received.' : part ? 'Thank you - the rest is shown below.' : 'Thank you for your order!' })]),
         el('dl', { class: 'rc-meta' }, [
           cell('dt', 'Date'), cell('dd', S.when(r.paid_at)),
           cell('dt', 'Order'), cell('dd', o.number),
@@ -243,7 +245,8 @@
       // (2026-12-21) paid in parts: each payment, then what is paid and what is left
       r.payments.forEach(function (p, i) { payRow('Payment ' + (i + 1) + ' · ' + S.when(p.at) + ' · ' + p.method + (p.reference ? ' (' + p.reference + ')' : ''), S.money(p.amount_cents)); });
       payRow('Paid so far', S.money(r.amount_cents), 'paid');
-      if (r.balance_cents > 0) payRow('Left to pay', S.money(r.balance_cents), 'left'); else payRow('Fully paid', '✓', 'paid');
+      if (r.part_payment) payRow('Partial payment', 'invoice for the balance to follow', 'left');
+      else if (r.balance_cents > 0) payRow('Left to pay', S.money(r.balance_cents), 'left'); else payRow('Fully paid', '✓', 'paid');
     } else {
       payRow(r.method + (r.reference ? ' (' + r.reference + ')' : ''), S.money(r.amount_cents));
       payRow('Paid', S.money(r.amount_cents), 'paid');
@@ -268,7 +271,7 @@
   // signature then buyer will just sign there on the website digitally") the owner's signature is saved once in the shop admin;
   // the buyer (and a witness, if they like) sign here. The server keeps the signatures and which words were signed
   // (AGREEMENT_TERMS: change it whenever the words below change); a signed agreement shows the order as it was signed.
-  var AGREEMENT_TERMS = '2026-12-28';
+  var AGREEMENT_TERMS = '2026-12-29';
   function agreement(o) {
     clearTimeout(watch);
     clear();
@@ -321,7 +324,7 @@
       ['The goods', 'The Seller sells the Buyer the goods listed above, as described in the NexaPOS shop at nexapos.cc, for the total shown.'],
       ['Delivery by the Seller', 'The Seller arranges and carries out the delivery of the goods to the delivery address above, on or before ' + when + '. The Seller tells the Buyer in good time if the delivery will be late, and agrees a new day with the Buyer.'],
       ['Risk until handover', 'The goods stay at the Seller\'s risk until they are handed over to the Buyer, or to a person the Buyer names, at the delivery address. Loss of or damage to the goods before the handover is the Seller\'s responsibility.'],
-      ['Payment', 'The Buyer pays the total as agreed in the order. ' + (left > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid and ' + S.money(left) + ' is left to pay; the Seller may hold the goods until it is paid, unless both agree otherwise.' : (paid > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid.' : 'The Seller may hold the goods until the total is paid, unless both agree otherwise.'))],
+      ['Payment', 'The Buyer pays the total as agreed in the order. ' + (o.invoice && (o.part_payment || left > 0) ? 'At the time of this agreement ' + S.money(paid) + ' has been paid; the rest is paid by invoice, as the Seller sends it. The Seller may hold the goods until it is paid, unless both agree otherwise.' : left > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid and ' + S.money(left) + ' is left to pay; the Seller may hold the goods until it is paid, unless both agree otherwise.' : (paid > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid.' : 'The Seller may hold the goods until the total is paid, unless both agree otherwise.'))],
       ['Checking the goods', 'At the handover the Buyer checks the goods and notes any visible damage or missing item in the delivery record below. A fault that could not be seen at the handover is reported to the Seller as soon as it is found.'],
       ['If the Buyer is not there', 'If the Buyer, or the person the Buyer named, is not at the delivery address at the agreed time, the Seller contacts the Buyer to agree a new time. A delivery fee for the extra trip may be charged if both agree to it first.'],
       ['If the goods are not delivered', 'If the Seller cannot deliver the goods within 30 days after the agreed day, the Buyer may cancel the order and the Seller refunds what was paid for the goods not delivered.'],
@@ -574,7 +577,8 @@
       out.appendChild(el('p', { class: 'soft', text: 'Checked just now with the NexaPOS server. The receipt you were shown should say the same:' }));
       var meta = [el('dt', { text: 'Receipt' }), el('dd', { text: x.number }), el('dt', { text: 'Order' }), el('dd', { text: x.order_number }),
         el('dt', { text: 'Paid on' }), el('dd', { text: S.when(x.paid_at) }), el('dt', { text: 'Amount paid' }), el('dd', { text: S.money(x.amount_cents) })];
-      if (x.balance_cents > 0) meta.push(el('dt', { text: 'Left to pay' }), el('dd', { text: S.money(x.balance_cents) }));
+      if (x.part_payment) meta.push(el('dt', { text: 'Payment' }), el('dd', { text: 'Partial payment' }));
+      else if (x.balance_cents > 0) meta.push(el('dt', { text: 'Left to pay' }), el('dd', { text: S.money(x.balance_cents) }));
       out.appendChild(el('dl', { class: 'rc-meta' }, meta));
     });
   }
@@ -630,16 +634,15 @@
     }
     if (o.status === 'requested') card.appendChild(el('p', { class: 'note info', text: 'We are checking your order. The payment details will show here and arrive by email once we confirm it.' }));
     // (2026-12-21) paid in parts: the parts, what is paid, and what to pay now
-    var partsOpen = !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled');
+    var partsOpen = !!(o.parts && (o.balance_cents > 0 || o.part_payment) && o.status !== 'cancelled');
     if (o.invoice) {
-      // (owner 2026-12-29) bought with part paid: what is paid, what is left, and the invoice for the balance (sent by us)
+      // (owner 2026-12-29 "they just see partial payment and an invoice will be sent soon") never the balance left: only
+      // "Partial payment", and the invoice to pay now once one is sent
       var due = o.invoice.amount_cents;
-      var bal = el('div', { class: 'parts-box' }, [el('strong', { text: !partsOpen ? 'Fully paid' : due > 0 ? 'Invoice: pay ' + S.money(due) + ' now' : 'Part payment' })]);
-      [['Total', S.money(o.total_cents)], ['Paid so far', S.money(o.paid_cents)]].concat(partsOpen ? [['Left to pay', S.money(o.balance_cents)]] : []).forEach(function (r, i) {
-        bal.appendChild(el('div', { class: 'row', style: 'justify-content:space-between' + (i === 0 ? ';margin-top:4px' : '') }, [el('span', { text: r[0] }), el('strong', { text: r[1] })]));
-      });
+      var bal = el('div', { class: 'parts-box' }, [el('strong', { text: !partsOpen ? 'Fully paid' : due > 0 ? 'Invoice: pay ' + S.money(due) + ' now' : 'Partial payment' })]);
       if (partsOpen && due <= 0) bal.appendChild(el('p', { class: 'note info', style: 'margin:8px 0 0', text: 'An invoice for the remaining balance will be sent to you soon. You will get it by email and pay it here with M-Pesa.' }));
-      else if (partsOpen && due < o.balance_cents) bal.appendChild(el('p', { class: 'soft small', style: 'margin:8px 0 0', text: 'The rest (' + S.money(o.balance_cents - due) + ') will be invoiced later.' }));
+      else if (partsOpen) bal.appendChild(el('p', { class: 'soft small', style: 'margin:6px 0 0', text: 'Partial payment received. Pay this invoice here with M-Pesa.' }));
+      else bal.appendChild(el('p', { class: 'soft small', style: 'margin:6px 0 0', text: 'Thank you - this order is fully paid.' }));
       card.appendChild(bal);
     } else if (o.parts) {
       var parts = el('div', { class: 'parts-box' }, [el('strong', { text: partsOpen ? 'Pay now: ' + S.money(o.due_now_cents) + ' (part ' + o.parts.part_now + ' of ' + o.parts.list.length + ')' : 'Paid in ' + o.parts.list.length + ' parts' })]);
@@ -710,7 +713,7 @@
   /** Ordered -> Confirmed -> Paid -> In preparation -> On the way -> Delivered, with the steps done ticked. */
   function tracker(o) {
     // (owner 2026-12-29) something still left to pay: the step says "Part paid", not "Paid"
-    var steps = ['Ordered', 'Confirmed', o.parts && o.balance_cents > 0 ? 'Part paid' : 'Paid', 'In preparation', 'On the way', 'Delivered'];
+    var steps = ['Ordered', 'Confirmed', o.parts && (o.balance_cents > 0 || o.part_payment) ? 'Part paid' : 'Paid', 'In preparation', 'On the way', 'Delivered'];
     var at = { requested: 0, pending_payment: 1, awaiting_payment: 1, paid: 2, processing: 3, shipped: 4, delivered: 5 }[o.status];
     if (at === undefined) at = 0;
     var list = el('ol', { class: 'tracker', 'aria-label': 'Order progress: ' + steps[at] });
