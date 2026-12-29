@@ -148,7 +148,7 @@
   }
 
   /** An order still waiting for (more) money: unpaid, or paid in parts with something left. */
-  function owing(o) { return ['pending_payment', 'awaiting_payment'].indexOf(o.status) !== -1 || !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled'); }
+  function owing(o) { return ['pending_payment', 'awaiting_payment'].indexOf(o.status) !== -1 || !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled' && (!o.invoice || o.invoice.amount_cents > 0)); }
 
   /** While an M-Pesa PIN prompt waits on the customer's phone, ask every 4 seconds (2 minutes at most). */
   function watchPrompts(list, round) {
@@ -614,7 +614,7 @@
       el('h2', { style: 'margin:0', text: 'Order ' + o.number }),
       el('span', { class: 'status ' + o.status, text: o.status_words })
     ]));
-    card.appendChild(el('p', { class: 'soft small', style: 'margin:4px 0 10px', text: 'Placed ' + S.when(o.created_at) + ' · ' + (o.payment === 'paystack' ? 'Paystack' : o.payment === 'mpesa' ? 'M-Pesa' : 'Order request') }));
+    card.appendChild(el('p', { class: 'soft small', style: 'margin:4px 0 10px', text: 'Placed ' + S.when(o.created_at) + ' · ' + (o.payment === 'paystack' ? 'Paystack' : o.payment === 'mpesa' ? 'M-Pesa' : o.payment === 'manual' ? 'Bought from NexaPOS' : 'Order request') }));
     if (o.status !== 'cancelled') card.appendChild(tracker(o));
     var active = ['delivered', 'cancelled'].indexOf(o.status) === -1;
     if (o.eta_date && active) {
@@ -631,7 +631,17 @@
     if (o.status === 'requested') card.appendChild(el('p', { class: 'note info', text: 'We are checking your order. The payment details will show here and arrive by email once we confirm it.' }));
     // (2026-12-21) paid in parts: the parts, what is paid, and what to pay now
     var partsOpen = !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled');
-    if (o.parts) {
+    if (o.invoice) {
+      // (owner 2026-12-29) bought with part paid: what is paid, what is left, and the invoice for the balance (sent by us)
+      var due = o.invoice.amount_cents;
+      var bal = el('div', { class: 'parts-box' }, [el('strong', { text: !partsOpen ? 'Fully paid' : due > 0 ? 'Invoice: pay ' + S.money(due) + ' now' : 'Part payment' })]);
+      [['Total', S.money(o.total_cents)], ['Paid so far', S.money(o.paid_cents)]].concat(partsOpen ? [['Left to pay', S.money(o.balance_cents)]] : []).forEach(function (r, i) {
+        bal.appendChild(el('div', { class: 'row', style: 'justify-content:space-between' + (i === 0 ? ';margin-top:4px' : '') }, [el('span', { text: r[0] }), el('strong', { text: r[1] })]));
+      });
+      if (partsOpen && due <= 0) bal.appendChild(el('p', { class: 'note info', style: 'margin:8px 0 0', text: 'An invoice for the remaining balance will be sent to you soon. You will get it by email and pay it here with M-Pesa.' }));
+      else if (partsOpen && due < o.balance_cents) bal.appendChild(el('p', { class: 'soft small', style: 'margin:8px 0 0', text: 'The rest (' + S.money(o.balance_cents - due) + ') will be invoiced later.' }));
+      card.appendChild(bal);
+    } else if (o.parts) {
       var parts = el('div', { class: 'parts-box' }, [el('strong', { text: partsOpen ? 'Pay now: ' + S.money(o.due_now_cents) + ' (part ' + o.parts.part_now + ' of ' + o.parts.list.length + ')' : 'Paid in ' + o.parts.list.length + ' parts' })]);
       o.parts.list.forEach(function (p, i) {
         var done = p.paid_cents >= p.amount_cents;
@@ -699,7 +709,8 @@
 
   /** Ordered -> Confirmed -> Paid -> In preparation -> On the way -> Delivered, with the steps done ticked. */
   function tracker(o) {
-    var steps = ['Ordered', 'Confirmed', 'Paid', 'In preparation', 'On the way', 'Delivered'];
+    // (owner 2026-12-29) something still left to pay: the step says "Part paid", not "Paid"
+    var steps = ['Ordered', 'Confirmed', o.parts && o.balance_cents > 0 ? 'Part paid' : 'Paid', 'In preparation', 'On the way', 'Delivered'];
     var at = { requested: 0, pending_payment: 1, awaiting_payment: 1, paid: 2, processing: 3, shipped: 4, delivered: 5 }[o.status];
     if (at === undefined) at = 0;
     var list = el('ol', { class: 'tracker', 'aria-label': 'Order progress: ' + steps[at] });
@@ -731,7 +742,7 @@
     return el('div', { class: 'mpesa-box' }, [
       el('strong', { text: 'Pay ' + S.money(Math.ceil((o.parts ? o.due_now_cents : o.total_cents) / 100) * 100) + ' with M-Pesa' }),
       last ? el('p', { class: 'small ' + (last.status === 'failed' ? 'warn-text' : ''), style: 'margin:4px 0 8px', text: last.message + (last.status === 'waiting' ? ' (sent to ' + last.phone + ')' : '') })
-        : el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and ' + (o.parts && o.balance_cents > o.due_now_cents ? 'this part is paid.' : 'the order is paid.') }),
+        : el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and ' + (o.invoice ? 'the invoice is paid.' : o.parts && o.balance_cents > o.due_now_cents ? 'this part is paid.' : 'the order is paid.') }),
       el('label', { class: 'small', text: 'M-Pesa number' }), phone,
       el('div', { class: 'row', style: 'margin-top:8px' }, [button]), message
     ]);
