@@ -317,6 +317,12 @@
     return p.stockQty <= p.reorderLevel ? 'stock-low' : 'stock-ok';
   }
 
+  /** Chemist features: the batch that sells next under a product ("Exp 05-2027 \u00b7 Batch B12"), red once expired, as in the apps. */
+  function addExpiry(cell, p) {
+    var expiry = p ? Sale.shelfExpiry(p, Sale.dayOf(Date.now())) : null;
+    if (expiry) { cell.appendChild(make('div', 'sku expiry' + (expiry.expired ? ' expired' : ''), expiry.label)); }
+  }
+
   function cartQty(productId) {
     var n = 0;
     for (var i = 0; i < ui.cart.length; i++) { if (ui.cart[i].productId === productId) { n += ui.cart[i].qty; } }
@@ -336,6 +342,7 @@
         if (inCart > 0) { name.appendChild(make('span', 'badge incart', 'In cart \u00d7 ' + inCart)); }
         var category = core.categoryName(p.categoryId);
         name.appendChild(make('div', 'sku', p.sku + (category ? ' \u00b7 ' + category : '')));
+        addExpiry(name, p);
         row.appendChild(name);
         row.appendChild(make('td', 'num', core.formatCents(Sale.priceFor(p, ui.saleType))));
         // the stock stays in sight while the item is in the cart: green above the reorder level, red at or below it
@@ -469,6 +476,7 @@
           details.appendChild(make('span', stockClass(product), product.stockQty > 0 ? product.stockQty + ' in stock' : 'None in stock'));
         }
         name.appendChild(details);
+        addExpiry(name, product);
         row.appendChild(name);
         var controls = make('td', 'num');
         var minus = make('button', 'small secondary', '-');
@@ -1724,6 +1732,7 @@
       var row = make('tr');
       var name = make('td', '', p.name);
       name.appendChild(make('div', 'sku', p.sku + (p.barcode ? '  ·  ' + p.barcode : '')));
+      addExpiry(name, p);
       row.appendChild(name);
       row.appendChild(make('td', 'num', core.formatCents(p.retailPriceCents)));
       var stock = make('td', 'num', String(p.stockQty));
