@@ -171,14 +171,20 @@
   }
   function saveCart(list) { write(CART_KEY, JSON.stringify(list)); updateCartBadges(); }
 
-  // ---- product options: storage, RAM, colour, condition (the owner sets them per product) ----------------------------------
-  var GROUPS = [['storage', 'Storage'], ['ram', 'RAM'], ['colour', 'Colour'], ['condition', 'Condition']];
+  // ---- product options: storage, RAM, version, colour, condition (the owner sets them per product; owner 2026-12-28: + version) ----------------------------------
+  var GROUPS = [['storage', 'Storage'], ['ram', 'RAM'], ['version', 'Version'], ['colour', 'Colour'], ['condition', 'Condition']];
   function optionKey(opts) { return GROUPS.map(function (g) { return (opts && opts[g[0]]) || ''; }).join('|'); }
   /** "80% new", "Good condition", "Used" (owner 2026-12-21: "80% new"; the server words orders the same way). */
   function conditionWords(label) { return /^\d+%$/.test(label) ? label + ' new' : label === 'Used' ? label : label + ' condition'; }
-  /** (owner 2026-12-21) the owner's price for a storage + condition pair: its extra cents, or null when that pair is not sold. */
-  function pairExtra(product, storage, condition) {
-    var hit = ((product.options || {}).prices || []).filter(function (x) { return x.storage === storage && x.condition === condition; })[0];
+  /** (owner 2026-12-21 storage + condition; 2026-12-28 any groups, e.g. storage + colour) the groups of the owner's price table, in GROUPS order. */
+  function priceGroups(product) {
+    var rows = (product.options || {}).prices || [];
+    return rows.length ? GROUPS.map(function (g) { return g[0]; }).filter(function (g) { return g in rows[0]; }) : [];
+  }
+  /** The owner's price for the chosen mix: its extra cents, or null when that mix is not sold. */
+  function pairExtra(product, opts) {
+    var groups = priceGroups(product);
+    var hit = ((product.options || {}).prices || []).filter(function (x) { return groups.every(function (g) { return opts && x[g] === opts[g]; }); })[0];
     return hit ? hit.extra_cents : null;
   }
   function hasPairs(product) { return !!((product.options || {}).prices || []).length; }
@@ -192,12 +198,12 @@
       if (!hit) ok = false; else extra += hit.extra_cents;
     });
     if (ok && hasPairs(product)) {
-      var pair = pairExtra(product, opts && opts.storage, opts && opts.condition);
+      var pair = pairExtra(product, opts);
       if (pair === null) ok = false; else extra += pair;
     }
     return ok ? extra : null;
   }
-  /** "256GB, 8GB RAM, Mint, 95% condition" (what the order and receipt say too - the server words it the same way). */
+  /** "256GB, 8GB RAM, UK version, Mint, 95% condition" (what the order and receipt say too - the server words it the same way). */
   function optionWords(product, opts) {
     return GROUPS.filter(function (g) { var c = (product.options || {})[g[0]]; return c && c.length && opts && opts[g[0]]; })
       .map(function (g) {
@@ -539,7 +545,7 @@
     api: api, imageUrl: imageUrl, orderPhotos: orderPhotos, photoViewer: photoViewer, money: money, when: when, el: el, stars: stars,
     token: token, setToken: setToken, browserId: browserId, signInBox: signInBox,
     cart: cart, saveCart: saveCart, addToCart: addToCart, GROUPS: GROUPS, optionKey: optionKey, optionExtra: optionExtra,
-    conditionWords: conditionWords, pairExtra: pairExtra, hasPairs: hasPairs,
+    conditionWords: conditionWords, pairExtra: pairExtra, hasPairs: hasPairs, priceGroups: priceGroups,
     optionWords: optionWords, lowestPrice: lowestPrice, hasOptions: hasOptions, shrinkPhoto: shrinkPhoto, cartCount: cartCount, updateCartBadges: updateCartBadges,
     searchWords: searchWords, searchScore: searchScore,
     deliveryFee: deliveryFee, lowestDelivery: lowestDelivery, deliveryLine: deliveryLine, savedRegion: savedRegion, saveRegion: saveRegion,

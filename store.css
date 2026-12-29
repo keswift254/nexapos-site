@@ -226,6 +226,15 @@ body.lb-open { overflow: hidden; }
 .star-bar .bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .star-bar .bar span { display: block; height: 100%; background: #f59e0b; }
 .star-pick button { font-size: 32px; }
+/* (owner 2026-12-28) a delivered order has its review forms on it; a review being written is kept on the device */
+.order-reviews { margin: 12px 0 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--accent-soft); }
+.order-reviews h3 { margin: 0 0 4px; font-size: 16px; }
+.review-inline { padding: 10px 0; border-top: 1px solid var(--border); }
+.order-reviews > h3 + .review-inline, .order-reviews > p + .review-inline { border-top: 0; }
+.review-inline h3 { margin: 0 0 6px; font-size: 15px; }
+.review-done { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); }
+.linkish { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.review-photos .photo-kept { width: 84px; height: 84px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); border: 1px dashed var(--border); font-size: 28px; }
 
 /* cart and checkout */
 .layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -315,9 +324,62 @@ body.lb-open { overflow: hidden; }
 .rc-row.left { font-weight: 800; color: #b45309; }
 .rc-ship { margin-top: 14px; font-size: 14px; line-height: 1.5; }
 .rc-thanks { text-align: center; margin: 18px 0 0; font-size: 13px; color: var(--ink-soft); }
+/* (owner 2026-12-28) the receipt's QR code, and the check it opens */
+.rc-check { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border); font-size: 14px; }
+.rc-qr { width: 112px; height: 112px; flex: none; image-rendering: pixelated; background: #fff; border-radius: 6px; }
+.rc-verify { max-width: 520px; text-align: center; }
+.rc-verify h2 { margin: 6px 0 6px; font-size: 20px; }
+.rc-verify .rc-meta { text-align: left; margin: 12px auto 0; max-width: 360px; border-bottom: 0; padding-bottom: 0; }
+.rc-verify-mark { width: 56px; height: 56px; margin: 4px auto 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; background: #dcfce7; color: #15803d; }
+.rc-verify.bad .rc-verify-mark { background: #fee2e2; color: #b91c1c; }
+/* (owner 2026-12-28 "the recipt generated has issues") on small phones the header and the amounts were cut off */
+.rc-band { flex-wrap: wrap; }
+.rc-title { min-width: 0; overflow-wrap: anywhere; }
+.rc-items td:first-child { overflow-wrap: anywhere; }
+.rc-check > div { flex: 1 1 150px; min-width: 0; }
+@media (max-width: 380px) {
+  .rc-title { text-align: left; }
+  .rc-title strong { letter-spacing: 1px; }
+  .rc-items { font-size: 12px; }
+  .rc-items .num { padding-left: 4px; }
+  .rc-items tfoot td { font-size: 15px; }
+  .rc-check { flex-wrap: wrap; }
+}
 @media (max-width: 480px) { .rc-band, .rc-body { padding-left: 14px; padding-right: 14px; } .rc-items { font-size: 13px; } }
+/* (owner 2026-12-28) the delivery agreement: the receipt's look, terms, a delivery record and three signature boxes */
+.agreement { max-width: 720px; }
+.ag-title { margin: 0 0 12px; font-size: 20px; }
+.ag-terms { margin: 6px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.55; }
+.ag-terms li { margin-bottom: 6px; }
+.ag-record { margin-top: 16px; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; }
+.ag-field { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; font-size: 13px; }
+.ag-label { flex: none; color: var(--ink-soft); }
+.ag-line { flex: 1; min-width: 60px; min-height: 18px; border-bottom: 1px solid #9ca3af; padding: 0 2px 2px; font-weight: 600; }
+.ag-check { flex: 1; white-space: pre-wrap; }
+.ag-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+.ag-sign { padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ag-sign .ag-field { margin-top: 16px; }
+@media (max-width: 640px) { .ag-signs { grid-template-columns: 1fr; } }
+/* (owner 2026-12-28) signing on the website: signatures on the agreement, and the signing boxes under it */
+.ag-sigline { display: flex; align-items: flex-end; min-height: 22px; }
+.ag-sig { display: block; max-width: 100%; max-height: 54px; background: #fff; border-radius: 6px; } /* white: readable on the dark-mode card too */
+.ag-done { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--ok-bg, #ecfdf5); color: var(--ok-ink); font-weight: 600; }
+.ag-form { max-width: 720px; margin-top: 16px; }
+.ag-form label { display: block; margin-top: 12px; }
+.ag-form input[type=text], .ag-form input[type=tel] { width: 100%; }
+.ag-padbox { margin-top: 14px; }
+.ag-padhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.ag-pad { display: block; width: 100%; height: 150px; background: #fff; border: 1px dashed #9ca3af; border-radius: 12px; touch-action: none; cursor: crosshair; }
+.ag-padline { margin: 4px 2px 0; }
+.ag-witness { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ag-witness[hidden] { display: none; }
+.ag-form .ag-agree { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; font-weight: 600; }
+.ag-form .ag-agree input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; padding: 0; }
 @media print {
   header.site, footer.site, .no-print, .nxc { display: none !important; }
+  .agreement .ag-signs { grid-template-columns: repeat(3, 1fr); }
+  .ag-record, .ag-sign, .ag-terms li { break-inside: avoid; page-break-inside: avoid; }
+  .ag-signs { break-inside: avoid; page-break-inside: avoid; }
   body { background: #fff !important; }
   .receipt { box-shadow: none !important; border: 1px solid #ddd !important; max-width: none; background: #fff !important; color: #000 !important; }
   .rc-band, .rc-badge, .rc-pay, .rc-logo { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -367,14 +429,15 @@ footer.site { border-top: 1px solid var(--border); padding: 24px 0; font-size: 1
 /* (2026-12-20 owner) "Back to POS" beside the logo: the shop's way back to the NexaPOS (POS) home page */
 .brand-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
 /* (2026-12-25 owner) the logo and the way to the other site are ONE button: "Back to shop" on the POS site, "Back to POS" on the shop */
-.site-switch { display: inline-flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px; border-radius: 999px; text-decoration: none; color: var(--ink); white-space: nowrap;
-  background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(79, 70, 229, 0.28); box-shadow: 0 6px 18px -10px rgba(79, 70, 229, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.8); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: transform 0.15s ease, box-shadow 0.15s ease; }
-.site-switch .to { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: var(--accent);
-  box-shadow: 0 6px 14px -6px rgba(79, 70, 229, 0.7); }
-.site-switch:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -12px rgba(79, 70, 229, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+/* (owner 2026-12-28 "remove the Nexapos lable leave back top POS/shop button") only the button now, no logo pill around it */
+.site-switch { display: inline-flex; align-items: center; border-radius: 999px; text-decoration: none; white-space: nowrap; transition: transform 0.15s ease; }
+.site-switch .to { display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; color: #fff; background: var(--accent);
+  box-shadow: 0 6px 14px -6px rgba(79, 70, 229, 0.7); transition: box-shadow 0.15s ease; }
+.site-switch:hover { transform: translateY(-1px); }
+.site-switch:hover .to { box-shadow: 0 10px 20px -8px rgba(79, 70, 229, 0.8); }
 .site-switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 600px) { .brand-wrap { gap: 8px; } .brand { font-size: 17px; } }
-@media (max-width: 600px) { .site-switch { gap: 8px; padding: 4px 4px 4px 11px; } .site-switch .to { font-size: 12px; padding: 4px 10px; } } @media (prefers-color-scheme: dark) { .site-switch { background: rgba(30, 27, 75, 0.6); border-color: rgba(165, 160, 255, 0.3); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); } }
+@media (max-width: 600px) { .site-switch .to { font-size: 13px; padding: 6px 12px; } }
 /* phones: the logo + "Back to POS" on one line, the menu on a second line (no overlapping) */
 @media (max-width: 640px) {
   header.site .wrap { height: auto; flex-wrap: wrap; row-gap: 4px; padding-top: 8px; padding-bottom: 6px; }

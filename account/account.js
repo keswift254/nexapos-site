@@ -11,8 +11,22 @@
 
   function clear() { while (view.firstChild) view.removeChild(view.firstChild); }
 
+  // (owner 2026-12-28 "I dont want the users email displayed anywhere lets use thier username and if possible hide it again
+  // only show the first and last letters") e.g. "w•••1"; the same as the server's Store::maskedUsername
+  function hidden(u) { u = String(u || ''); return u === '' ? '' : u.length <= 2 ? u.charAt(0) + '•••' : u.charAt(0) + '•••' + u.slice(-1); }
+  function hiddenEmail(e) { e = String(e || ''); var at = e.lastIndexOf('@'); return at < 1 ? hidden(e) : hidden(e.slice(0, at)) + e.slice(at); }
+  /** Where an order goes, without empty parts (was "Amina, · ,") and without a name that is really an email. */
+  function deliverTo(d) {
+    var name = String(d.name || '').trim();
+    if (name.indexOf('@') !== -1 || name === 'Buyer') name = '';
+    return [[name, d.phone].filter(Boolean).join(', '), [d.address, d.town].filter(Boolean).join(', ')].filter(Boolean);
+  }
+
   function start() {
     clear();
+    // (owner 2026-12-28) a receipt's QR code opens /account/#check=R-NUMBER.CODE: anyone may check it, signed in or not
+    var check = /^#check=(R-[A-Za-z0-9-]{4,40})\.([0-9a-fA-F]{16})$/.exec(location.hash);
+    if (check) { receiptCheck(check[1], check[2]); return; }
     if (!S.token()) { signedOut(); return; }
     S.api('store_me', { auth: true }).then(function (r) {
       if (r.status === 401 || !r.data.success) { if (r.status === 0) { offline(); return; } signedOut(); return; }
@@ -67,7 +81,7 @@
     clearTimeout(watch);
     clear();
     view.appendChild(el('div', { class: 'row', style: 'justify-content:space-between' }, [
-      el('div', {}, [el('h1', { text: 'Account' }), el('p', { class: 'soft', style: 'margin:0', text: me.email })]),
+      el('div', {}, [el('h1', { text: 'Account' }), el('p', { class: 'soft', style: 'margin:0', text: me.username ? 'Signed in as ' + hidden(me.username) : '' })]),
       el('button', { class: 'btn small', type: 'button', text: 'Sign out', onclick: function () { S.api('store_sign_out', { auth: true, body: {} }).then(function () { S.setToken(null); banner = null; start(); }); } })
     ]));
     if (banner) view.appendChild(el('p', { class: 'note ' + banner.kind, style: 'margin-top:14px', text: banner.text }));
@@ -100,7 +114,12 @@
       box.appendChild(couponSpot);
       myCoupons(couponSpot);
       if (r.data.orders.length === 0) { box.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'No orders yet.' }), el('a', { class: 'btn primary', href: '/shop/', text: 'Go to the shop' })])); return; }
-      r.data.orders.forEach(function (o) { box.appendChild(orderCard(o)); });
+      // (owner 2026-12-28: "when users dashboard has shown delivered they dont have to go to reviews page") a delivered
+      // order has its review forms right on it; a product bought twice is reviewed on its newest delivered order
+      var canReview = {};
+      (r.data.reviewable || []).forEach(function (item) { canReview[item.product_id] = item; });
+      var reviewShown = {};
+      r.data.orders.forEach(function (o) { box.appendChild(orderCard(o, canReview, reviewShown)); });
       if (!watchPrompts(r.data.orders, 0)) watchPayments(r.data.orders, 0);
     });
   }
@@ -124,12 +143,13 @@
 
   /** What the customer reads when money for an order arrived (paid in parts: what is paid and what is left). */
   function paidWords(o) {
+    if (o.invoice) return 'Payment received for order ' + o.number + '. Thank you! Your receipt is on the order and in your email.';
     if (o.parts && o.balance_cents > 0) return 'Payment received for order ' + o.number + ': ' + S.money(o.paid_cents) + ' paid, ' + S.money(o.balance_cents) + ' left to pay. Your receipt is on the order and in your email.';
     return 'Payment received for order ' + o.number + '. Thank you! Your receipt is on the order and in your email.';
   }
 
   /** An order still waiting for (more) money: unpaid, or paid in parts with something left. */
-  function owing(o) { return ['pending_payment', 'awaiting_payment'].indexOf(o.status) !== -1 || !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled'); }
+  function owing(o) { return ['pending_payment', 'awaiting_payment'].indexOf(o.status) !== -1 || !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled' && (!o.invoice || o.invoice.amount_cents > 0)); }
 
   /** While an M-Pesa PIN prompt waits on the customer's phone, ask every 4 seconds (2 minutes at most). */
   function watchPrompts(list, round) {
@@ -186,7 +206,8 @@
     ]));
     // (owner 2026-12-21 "the receipts ... too plain") a branded receipt: header with the PAID badge, the details, an items
     // table, the payment, where it goes; prints on one clean page
-    var part = !!(r.payments && r.balance_cents > 0);
+    // (owner 2026-12-29) a recorded sale with an invoiced balance: PART PAID, but the balance is not shown
+    var part = !!(r.payments && (r.balance_cents > 0 || r.part_payment));
     function cell(tag, text, cls) { return el(tag, { class: cls || null, text: text }); }
     var box = el('article', { class: 'card receipt' }, [
       el('div', { class: 'rc-band' }, [
@@ -195,11 +216,12 @@
       ]),
       el('div', { class: 'rc-body' }, [
         el('div', { class: 'rc-status' }, [el('span', { class: 'rc-badge' + (part ? ' part' : ''), text: part ? 'PART PAID' : 'PAID' }),
-          el('span', { class: 'soft small', text: part ? 'Thank you - the rest is shown below.' : 'Thank you for your order!' })]),
+          el('span', { class: 'soft small', text: r.part_payment ? 'Thank you - partial payment received.' : part ? 'Thank you - the rest is shown below.' : 'Thank you for your order!' })]),
         el('dl', { class: 'rc-meta' }, [
           cell('dt', 'Date'), cell('dd', S.when(r.paid_at)),
           cell('dt', 'Order'), cell('dd', o.number),
-          cell('dt', 'Customer'), cell('dd', d.name + (me ? ' · ' + me.email : '')),
+          // (owner 2026-12-28 "customer just repeats the email twice") the partly hidden username only, never the email
+          cell('dt', 'Customer'), cell('dd', me && me.username ? hidden(me.username) : (deliverTo({ name: d.name })[0] || '-')),
           cell('dt', 'Paid by'), cell('dd', r.payments ? (r.payments.length === 1 ? '1 payment' : r.payments.length + ' payments') : r.method + (r.reference ? ' (' + r.reference + ')' : ''))
         ])
       ])
@@ -223,20 +245,345 @@
       // (2026-12-21) paid in parts: each payment, then what is paid and what is left
       r.payments.forEach(function (p, i) { payRow('Payment ' + (i + 1) + ' · ' + S.when(p.at) + ' · ' + p.method + (p.reference ? ' (' + p.reference + ')' : ''), S.money(p.amount_cents)); });
       payRow('Paid so far', S.money(r.amount_cents), 'paid');
-      if (r.balance_cents > 0) payRow('Left to pay', S.money(r.balance_cents), 'left'); else payRow('Fully paid', '✓', 'paid');
+      if (r.part_payment) payRow('Partial payment', 'invoice for the balance to follow', 'left');
+      else if (r.balance_cents > 0) payRow('Left to pay', S.money(r.balance_cents), 'left'); else payRow('Fully paid', '✓', 'paid');
     } else {
       payRow(r.method + (r.reference ? ' (' + r.reference + ')' : ''), S.money(r.amount_cents));
       payRow('Paid', S.money(r.amount_cents), 'paid');
     }
     body.appendChild(pay);
-    body.appendChild(el('div', { class: 'rc-ship' }, [el('div', { class: 'rc-label', text: 'Deliver to' }),
-      el('div', { text: d.name + ', ' + d.phone }), el('div', { text: [d.address, d.town].filter(Boolean).join(', ') })]));
+    var where = deliverTo(d);
+    if (where.length) body.appendChild(el('div', { class: 'rc-ship' }, [el('div', { class: 'rc-label', text: 'Deliver to' })].concat(where.map(function (line) { return el('div', { text: line }); }))));
+    // (owner 2026-12-28 "add a qr code to it") scanning it asks the NexaPOS server whether this receipt is genuine
+    var qr = receiptQr(r.check_url);
+    if (qr) body.appendChild(el('div', { class: 'rc-check' }, [qr, el('div', {}, [el('strong', { text: 'Scan to check this receipt' }),
+      el('div', { class: 'soft small', text: 'The code checks with the NexaPOS server that this receipt is genuine.' })])]));
     body.appendChild(el('p', { class: 'rc-thanks', text: 'Thank you for shopping with NexaPOS · nexapos.cc' }));
     view.appendChild(box);
     window.scrollTo(0, 0);
   }
 
-  function orderCard(o) {
+  // ---- (owner 2026-12-28 "create a donwnloadabe agrrement in users dashboard .. legal terms regarding me doing the delevery as
+  // a greed and have a witness area for signature") one per confirmed order, filled in from the order; printed or saved as a
+  // PDF like the receipt, then signed on paper by the seller, the buyer and a witness
+  var AGREEMENT_STATUSES = ['awaiting_payment', 'paid', 'processing', 'shipped', 'delivered'];
+  // (owner 2026-12-28 "make it possible to sign the agreement just on the website ... I the admin will just do a one time
+  // signature then buyer will just sign there on the website digitally") the owner's signature is saved once in the shop admin;
+  // the buyer (and a witness, if they like) sign here. The server keeps the signatures and which words were signed
+  // (AGREEMENT_TERMS: change it whenever the words below change); a signed agreement shows the order as it was signed.
+  var AGREEMENT_TERMS = '2026-12-29';
+  function agreement(o) {
+    clearTimeout(watch);
+    clear();
+    view.appendChild(el('p', { class: 'soft', text: 'Opening the agreement...' }));
+    S.api('store_agreement', { auth: true, query: { number: o.number } }).then(function (r) {
+      if (r.status === 401) { signedOut(); return; }
+      if (!r.data.success) {
+        clear();
+        view.appendChild(el('button', { class: 'btn small', type: 'button', text: '← Back to my orders', onclick: function () { draw(); } }));
+        view.appendChild(el('p', { class: 'msg err', text: r.data.message || 'The agreement could not be opened. Try again.' }));
+        return;
+      }
+      drawAgreement(o, r.data.agreement, false);
+    });
+  }
+
+  function drawAgreement(live, a, justSigned) {
+    clear();
+    var signed = !!a.signed;
+    var o = signed && a.snapshot ? a.snapshot : live;
+    var d = o.delivery || {};
+    var buyer = signed ? a.buyer.name : (deliverTo({ name: d.name })[0] || '');
+    var where = [d.address, d.town].filter(Boolean).join(', ');
+    var dl = S.deliveryLine(o);
+    var paid = o.paid_cents || 0;
+    var left = o.balance_cents > 0 ? o.balance_cents : 0;
+    view.appendChild(el('div', { class: 'row no-print', style: 'margin-bottom:14px' }, [
+      el('button', { class: 'btn small', type: 'button', text: '← Back to my orders', onclick: function () { draw(); } }),
+      el('button', { class: 'btn primary small', type: 'button', text: 'Download (print or save as PDF)', onclick: function () { window.print(); } })
+    ]));
+    if (justSigned) view.appendChild(el('p', { class: 'ag-done no-print', text: '✓ Signed. Thank you - the agreement is kept with your order. Download a copy for yourself.' }));
+    view.appendChild(el('p', { class: 'soft small no-print', style: 'margin:0 0 14px', text: signed
+      ? 'Signed on the website on ' + S.when(a.signed_at) + '. Save it as a PDF or print it to keep a copy.'
+      : (a.can_sign ? 'Read it, then sign it at the bottom of this page with your finger or the mouse.'
+        : (a.seller ? 'This order cannot be signed on the website now. You can save it as a PDF or print it.'
+          : 'Signing on the website opens soon. Meanwhile you can save it as a PDF or print it.')) }));
+    function cell(tag, text, cls) { return el(tag, { class: cls || null, text: text }); }
+    function blank(label, value) { return el('div', { class: 'ag-field' }, [el('span', { class: 'ag-label', text: label }), el('span', { class: 'ag-line', text: value || '' })]); }
+    function sigField(label, url, who) {
+      return el('div', { class: 'ag-field' }, [el('span', { class: 'ag-label', text: label }),
+        el('span', { class: 'ag-line ag-sigline' }, [url ? el('img', { class: 'ag-sig', src: url, alt: 'Signature of ' + who }) : null])]);
+    }
+    function sign(title, fields) { return el('div', { class: 'ag-sign' }, [el('div', { class: 'rc-label', text: title })].concat(fields)); }
+    var items = el('tbody');
+    (o.items || []).forEach(function (i) { items.appendChild(el('tr', {}, [cell('td', i.name), cell('td', String(i.quantity), 'num'), cell('td', S.money(i.line_total_cents), 'num')])); });
+    if (dl) items.appendChild(el('tr', { class: 'rc-extra' }, [el('td', { colspan: '2', text: dl[0] }), cell('td', dl[1], 'num')]));
+    if (o.discount_cents > 0) items.appendChild(el('tr', { class: 'rc-extra' }, [el('td', { colspan: '2', text: 'Coupon ' + o.coupon_code }), cell('td', '−' + S.money(o.discount_cents), 'num')]));
+    var when = o.eta_date ? day(o.eta_date) : 'the day agreed between the Seller and the Buyer';
+    var terms = [
+      ['The goods', 'The Seller sells the Buyer the goods listed above, as described in the NexaPOS shop at nexapos.cc, for the total shown.'],
+      ['Delivery by the Seller', 'The Seller arranges and carries out the delivery of the goods to the delivery address above, on or before ' + when + '. The Seller tells the Buyer in good time if the delivery will be late, and agrees a new day with the Buyer.'],
+      ['Risk until handover', 'The goods stay at the Seller\'s risk until they are handed over to the Buyer, or to a person the Buyer names, at the delivery address. Loss of or damage to the goods before the handover is the Seller\'s responsibility.'],
+      ['Payment', 'The Buyer pays the total as agreed in the order. ' + (o.invoice && (o.part_payment || left > 0) ? 'At the time of this agreement ' + S.money(paid) + ' has been paid; the rest is paid by invoice, as the Seller sends it. The Seller may hold the goods until it is paid, unless both agree otherwise.' : left > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid and ' + S.money(left) + ' is left to pay; the Seller may hold the goods until it is paid, unless both agree otherwise.' : (paid > 0 ? 'At the time of this agreement ' + S.money(paid) + ' has been paid.' : 'The Seller may hold the goods until the total is paid, unless both agree otherwise.'))],
+      ['Checking the goods', 'At the handover the Buyer checks the goods and notes any visible damage or missing item in the delivery record below. A fault that could not be seen at the handover is reported to the Seller as soon as it is found.'],
+      ['If the Buyer is not there', 'If the Buyer, or the person the Buyer named, is not at the delivery address at the agreed time, the Seller contacts the Buyer to agree a new time. A delivery fee for the extra trip may be charged if both agree to it first.'],
+      ['If the goods are not delivered', 'If the Seller cannot deliver the goods within 30 days after the agreed day, the Buyer may cancel the order and the Seller refunds what was paid for the goods not delivered.'],
+      ['Contact', 'Each party uses the contact details in the order to reach the other; NexaPOS can also be reached through the chat at nexapos.cc.'],
+      ['Law', 'This agreement is made under the laws of Kenya. The parties first try to settle any disagreement between themselves; if they cannot, it goes before the courts of Kenya. Nothing in this agreement takes away a right the Buyer has under Kenyan consumer law.'],
+      ['Signing', 'The Seller and the Buyer sign below, on the website at nexapos.cc or on paper; a witness may sign beside the Buyer. The parties agree that a signature made on the website binds them as a signature on paper does. Each keeps a copy.']
+    ];
+    var list = el('ol', { class: 'ag-terms' });
+    terms.forEach(function (t) { list.appendChild(el('li', {}, [el('strong', { text: t[0] + '. ' }), document.createTextNode(t[1])])); });
+    var seller = a.seller || null;
+    var witness = signed ? a.witness : null;
+    var signedDay = signed ? S.when(a.signed_at) : '';
+    var box = el('article', { class: 'card receipt agreement' }, [
+      el('div', { class: 'rc-band' }, [
+        el('div', { class: 'rc-brand' }, [el('span', { class: 'rc-logo', text: 'N' }), el('div', {}, [el('strong', { text: 'NexaPOS' }), el('div', { class: 'rc-sub', text: 'nexapos.cc' })])]),
+        el('div', { class: 'rc-title' }, [el('strong', { text: 'AGREEMENT' }), el('div', { class: 'rc-sub', text: 'AG-' + o.number })])
+      ]),
+      el('div', { class: 'rc-body' }, [
+        el('h2', { class: 'ag-title', text: 'Sale and delivery agreement' }),
+        el('dl', { class: 'rc-meta' }, [
+          cell('dt', 'Order'), cell('dd', o.number), cell('dt', 'Order date'), cell('dd', S.when(o.created_at)),
+          cell('dt', 'Seller'), cell('dd', 'NexaPOS (nexapos.cc)'),
+          cell('dt', 'Buyer'), cell('dd', buyer || '________________________'),
+          cell('dt', 'Buyer\'s phone'), cell('dd', d.phone || '________________'),
+          cell('dt', 'Deliver to'), cell('dd', where || '________________________'),
+          cell('dt', 'Delivery by'), cell('dd', o.eta_date ? day(o.eta_date) : 'The day agreed by both')
+        ]),
+        el('table', { class: 'rc-items' }, [
+          el('thead', {}, [el('tr', {}, [cell('th', 'Goods'), cell('th', 'Qty', 'num'), cell('th', 'Amount', 'num')])]),
+          items,
+          el('tfoot', {}, [el('tr', {}, [el('td', { colspan: '2', text: 'Total' }), cell('td', S.money(o.total_cents), 'num')])])
+        ]),
+        el('div', { class: 'rc-label', style: 'margin-top:16px', text: 'Terms' }),
+        list,
+        el('div', { class: 'ag-record' }, [
+          el('div', { class: 'rc-label', text: 'Delivery record (filled in at the handover)' }),
+          blank('Date and time delivered'),
+          el('div', { class: 'ag-field' }, [el('span', { class: 'ag-label', text: 'Goods received' }), el('span', { class: 'ag-check', text: '☐ In good order, complete      ☐ With a problem (write it below)' })]),
+          blank('Problem noted'),
+          blank('Received by (name)')
+        ]),
+        el('div', { class: 'ag-signs' }, [
+          sign('The Seller', [blank('Name', seller ? seller.name : ''), sigField('Signature', seller ? seller.signature : null, 'the Seller'), blank('Date', signedDay)]),
+          sign('The Buyer', [blank('Name', buyer), blank('ID / passport no.', signed ? a.buyer.id_no : ''), sigField('Signature', signed ? a.buyer.signature : null, 'the Buyer'), blank('Date', signedDay)]),
+          sign('Witness', [blank('Name', witness ? witness.name : ''), blank('ID / passport no.', witness ? witness.id_no : ''), blank('Phone', witness ? witness.phone : ''), sigField('Signature', witness ? witness.signature : null, 'the witness'), blank('Date', witness ? signedDay : '')])
+        ]),
+        el('p', { class: 'rc-thanks', text: 'NexaPOS · nexapos.cc · Agreement AG-' + o.number + (signed ? ' · signed on the website ' + signedDay + ' · fingerprint ' + a.fingerprint : '') })
+      ])
+    ]);
+    view.appendChild(box);
+    var form = !signed && a.can_sign ? signForm(live, buyer) : null;
+    if (form) { view.appendChild(form.box); form.ready(); }
+    window.scrollTo(0, 0);
+  }
+
+  /** The signing part under an unsigned agreement: the buyer's name, ID and signature, an optional witness, "I agree". */
+  function signForm(o, buyerName) {
+    var message = el('p', { class: 'msg', role: 'status' });
+    function say(text, ok) { message.className = 'msg ' + (ok ? 'ok' : 'err'); message.textContent = text; }
+    var name = el('input', { id: 'ag-name', type: 'text', maxlength: '120', autocomplete: 'name', value: buyerName });
+    var idNo = el('input', { id: 'ag-id', type: 'text', maxlength: '40', autocomplete: 'off' });
+    var pad = signaturePad('Your signature');
+    var wName = el('input', { id: 'ag-wname', type: 'text', maxlength: '120', autocomplete: 'off' });
+    var wId = el('input', { id: 'ag-wid', type: 'text', maxlength: '40', autocomplete: 'off' });
+    var wPhone = el('input', { id: 'ag-wphone', type: 'tel', maxlength: '30', autocomplete: 'off' });
+    var wPad = signaturePad('Witness signature');
+    var wBox = el('div', { class: 'ag-witness', hidden: true }, [
+      el('label', { for: 'ag-wname', text: 'Witness full name' }), wName,
+      el('label', { for: 'ag-wid', text: 'Witness ID / passport no. (optional)' }), wId,
+      el('label', { for: 'ag-wphone', text: 'Witness phone (optional)' }), wPhone,
+      wPad.box
+    ]);
+    var wToggle = el('button', { class: 'btn small', type: 'button', text: '+ Add a witness (optional)', style: 'margin-top:14px' });
+    wToggle.addEventListener('click', function () {
+      wBox.hidden = !wBox.hidden;
+      wToggle.textContent = wBox.hidden ? '+ Add a witness (optional)' : '− Remove the witness';
+      if (wBox.hidden) { wName.value = ''; wId.value = ''; wPhone.value = ''; }
+      wPad.fit();
+    });
+    var agree = el('input', { id: 'ag-agree', type: 'checkbox' });
+    var go = el('button', { class: 'btn primary', type: 'button', text: '✍ Sign the agreement', style: 'margin-top:14px' });
+    go.addEventListener('click', function () {
+      var witness = !wBox.hidden;
+      if (name.value.trim().length < 2) { say('Write your full name.'); name.focus(); return; }
+      if (!pad.signed()) { say('Sign in your box with your finger or the mouse.'); return; }
+      if (witness && (wName.value.trim().length < 2 || !wPad.signed())) { say('The witness writes their full name and signs in their box, or remove the witness.'); return; }
+      if (!agree.checked) { say('Tick the box to say you have read the agreement and agree to it.'); return; }
+      var body = { number: o.number, terms_version: AGREEMENT_TERMS, agree: true, buyer_name: name.value.trim(), buyer_id_no: idNo.value.trim(), buyer_signature: pad.png() };
+      if (witness) { body.witness_name = wName.value.trim(); body.witness_id_no = wId.value.trim(); body.witness_phone = wPhone.value.trim(); body.witness_signature = wPad.png(); }
+      go.disabled = true;
+      message.className = 'msg'; message.textContent = 'Signing...';
+      S.api('store_sign_agreement', { auth: true, body: body }).then(function (r) {
+        go.disabled = false;
+        if (r.status === 401) { signedOut(); return; }
+        if (!r.data.success) { say(r.data.message || 'It could not be signed. Try again.'); return; }
+        o.agreement_signed_at = r.data.agreement.signed_at;
+        drawAgreement(o, r.data.agreement, true);
+      });
+    });
+    var box = el('section', { class: 'card ag-form no-print' }, [
+      el('h2', { style: 'margin:0 0 4px;font-size:18px', text: 'Sign this agreement' }),
+      el('p', { class: 'soft small', style: 'margin:0' }, ['Your signature goes on the agreement above, beside the seller\'s. Once signed it cannot be changed. How we keep these details: ',
+        el('a', { href: '/privacy.html', target: '_blank', rel: 'noopener', text: 'Privacy Policy' }), '.']),
+      el('label', { for: 'ag-name', text: 'Your full name' }), name,
+      el('label', { for: 'ag-id', text: 'ID / passport no. (optional)' }), idNo,
+      pad.box,
+      wToggle, wBox,
+      el('label', { class: 'ag-agree', for: 'ag-agree' }, [agree, document.createTextNode(' I have read this agreement and I agree to it.')]),
+      go, message
+    ]);
+    return { box: box, ready: function () { pad.fit(); } };
+  }
+
+  /** A box to sign in with a finger, pen or mouse; png() gives the signature on white, at most 900 pixels wide. */
+  function signaturePad(label) {
+    var canvas = el('canvas', { class: 'ag-pad', role: 'img', 'aria-label': label + ': sign here with your finger or the mouse' });
+    var ctx = null;
+    var ink = 0;
+    var last = null;
+    function fit() {
+      var w = canvas.clientWidth;
+      var h = canvas.clientHeight;
+      if (!w || !h) return;
+      var r = window.devicePixelRatio || 1;
+      canvas.width = Math.round(w * r);
+      canvas.height = Math.round(h * r);
+      ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ink = 0;
+      last = null;
+    }
+    function point(e) {
+      var b = canvas.getBoundingClientRect();
+      var s = canvas.width / (b.width || 1);
+      return { x: (e.clientX - b.left) * s, y: (e.clientY - b.top) * s, s: s };
+    }
+    canvas.addEventListener('pointerdown', function (e) {
+      if (!ctx) fit();
+      if (!ctx) return;
+      e.preventDefault();
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* old browsers */ }
+      last = point(e);
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(last.x, last.y, 1.3 * last.s, 0, Math.PI * 2); ctx.fill();
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!last) return;
+      e.preventDefault();
+      var p = point(e);
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.6 * p.s; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ink += Math.sqrt((p.x - last.x) * (p.x - last.x) + (p.y - last.y) * (p.y - last.y)) / p.s;
+      last = p;
+    });
+    function end() { last = null; }
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('lostpointercapture', end);
+    var box = el('div', { class: 'ag-padbox' }, [
+      el('div', { class: 'ag-padhead' }, [el('span', { class: 'ag-label', text: label }), el('button', { class: 'btn small', type: 'button', text: 'Clear', onclick: function () { fit(); } })]),
+      canvas,
+      el('div', { class: 'ag-padline soft small', text: 'Sign above the line' })
+    ]);
+    return {
+      box: box,
+      fit: fit,
+      signed: function () { return ink > 60; },
+      png: function () {
+        var w = Math.min(canvas.width, 900);
+        var h = Math.max(20, Math.round(canvas.height * w / canvas.width));
+        var out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        var c = out.getContext('2d');
+        c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+        c.drawImage(canvas, 0, 0, w, h);
+        return out.toDataURL('image/png');
+      }
+    };
+  }
+
+  /** (owner 2026-12-28) the authenticator setup: key without spaces, its QR code (drawn here, nothing sent anywhere), a Copy button. */
+  function totpKey(d) { return String(d.key || d.key_words || '').replace(/\s+/g, ''); }
+  function totpQr(uri) {
+    if (!uri || typeof window.qrcode !== 'function') return null;
+    try {
+      var q = window.qrcode(0, 'M');
+      q.addData(uri);
+      q.make();
+      return el('img', { class: 'totp-qr', src: q.createDataURL(5, 4), alt: 'QR code to scan with your authenticator app',
+        style: 'display:block;width:200px;height:200px;image-rendering:pixelated;background:#fff;border-radius:12px;margin:8px 0' });
+    } catch (e) { return null; }
+  }
+  function copyKeyButton(key) {
+    var b = el('button', { class: 'btn small', type: 'button', text: 'Copy the key', style: 'margin-top:6px', onclick: function () {
+      function done() { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy the key'; }, 2000); }
+      function fallback() {   // older or locked-down browsers: select the key and copy the selection
+        var node = b.parentNode && b.parentNode.querySelector('.key-words');
+        if (!node) { b.textContent = 'Select the key and copy it'; return; }
+        var range = document.createRange();
+        range.selectNodeContents(node);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        if (ok) done(); else b.textContent = 'The key is selected: copy it';
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(key).then(done, fallback);
+      else fallback();
+    } });
+    return b;
+  }
+  /** The receipt's QR code (drawn here with /lite/qrcode.js, nothing sent anywhere); null if it cannot be drawn. */
+  function receiptQr(url) {
+    if (!url || typeof window.qrcode !== 'function') return null;
+    try {
+      var q = window.qrcode(0, 'M');
+      q.addData(url);
+      q.make();
+      return el('img', { class: 'rc-qr', src: q.createDataURL(4, 2), alt: 'QR code to check this receipt with NexaPOS' });
+    } catch (e) { return null; }
+  }
+
+  /** (owner 2026-12-28 "when the qr code is scanned it just shows the reciet is authentic .. it checks against nexapos servers") */
+  function receiptCheck(number, code) {
+    clear();
+    view.appendChild(el('h1', { text: 'Receipt check' }));
+    var out = el('div', { class: 'card rc-verify', role: 'status' }, [el('p', { class: 'soft', text: 'Checking with the NexaPOS server...' })]);
+    view.appendChild(out);
+    view.appendChild(el('p', { class: 'soft small', style: 'margin-top:14px' }, [el('a', { href: '/shop/#/', text: 'Go to the NexaPOS shop' })]));
+    S.api('store_receipt_check', { query: { r: number, c: code } }).then(function (r) {
+      while (out.firstChild) out.removeChild(out.firstChild);
+      if (r.status === 0) {
+        out.appendChild(el('p', { text: 'No connection, so the receipt could not be checked. Check your internet and try again.' }));
+        out.appendChild(el('button', { class: 'btn', type: 'button', text: 'Try again', onclick: function () { receiptCheck(number, code); } }));
+        return;
+      }
+      if (!r.data.success || r.data.authentic !== true || !r.data.receipt) {
+        out.className = 'card rc-verify bad';
+        out.appendChild(el('div', { class: 'rc-verify-mark', 'aria-hidden': 'true', text: '✗' }));
+        out.appendChild(el('h2', { text: 'Not confirmed' }));
+        out.appendChild(el('p', { text: r.data.message || 'This receipt could not be checked. Scan the code on the receipt again, or ask the shop.' }));
+        return;
+      }
+      var x = r.data.receipt;
+      out.className = 'card rc-verify ok';
+      out.appendChild(el('div', { class: 'rc-verify-mark', 'aria-hidden': 'true', text: '✓' }));
+      out.appendChild(el('h2', { text: 'Authentic NexaPOS receipt' }));
+      out.appendChild(el('p', { class: 'soft', text: 'Checked just now with the NexaPOS server. The receipt you were shown should say the same:' }));
+      var meta = [el('dt', { text: 'Receipt' }), el('dd', { text: x.number }), el('dt', { text: 'Order' }), el('dd', { text: x.order_number }),
+        el('dt', { text: 'Paid on' }), el('dd', { text: S.when(x.paid_at) }), el('dt', { text: 'Amount paid' }), el('dd', { text: S.money(x.amount_cents) })];
+      if (x.part_payment) meta.push(el('dt', { text: 'Payment' }), el('dd', { text: 'Partial payment' }));
+      else if (x.balance_cents > 0) meta.push(el('dt', { text: 'Left to pay' }), el('dd', { text: S.money(x.balance_cents) }));
+      out.appendChild(el('dl', { class: 'rc-meta' }, meta));
+    });
+  }
+
+  function orderCard(o, canReview, reviewShown) {
     var card = el('article', { class: 'card order' });
     var message = el('p', { class: 'msg', role: 'status' });
     function act(action, busyText, after) {
@@ -255,6 +602,7 @@
         if (d.authorization_url && /^https:\/\//.test(d.authorization_url)) window.location.href = d.authorization_url;
       }) }) : null,
       o.receipt ? el('button', { class: 'btn primary small', type: 'button', text: '🧾 Receipt', onclick: function () { receipt(o); } }) : null,
+      AGREEMENT_STATUSES.indexOf(o.status) !== -1 || o.agreement_signed_at ? el('button', { class: 'btn small', type: 'button', text: o.agreement_signed_at ? '📄 Delivery agreement ✓ signed' : '📄 Delivery agreement', onclick: function () { agreement(o); } }) : null,
       o.status === 'pending_payment' ? el('button', { class: 'btn small', type: 'button', text: 'Check payment', onclick: act('store_check_order', 'Checking...', function (d) {
         if (d.order.status === o.status) { message.className = 'msg'; message.textContent = 'No payment has come through yet.'; } else { draw(); }
       }) }) : null,
@@ -270,7 +618,7 @@
       el('h2', { style: 'margin:0', text: 'Order ' + o.number }),
       el('span', { class: 'status ' + o.status, text: o.status_words })
     ]));
-    card.appendChild(el('p', { class: 'soft small', style: 'margin:4px 0 10px', text: 'Placed ' + S.when(o.created_at) + ' · ' + (o.payment === 'paystack' ? 'Paystack' : o.payment === 'mpesa' ? 'M-Pesa' : 'Order request') }));
+    card.appendChild(el('p', { class: 'soft small', style: 'margin:4px 0 10px', text: 'Placed ' + S.when(o.created_at) + ' · ' + (o.payment === 'paystack' ? 'Paystack' : o.payment === 'mpesa' ? 'M-Pesa' : o.payment === 'manual' ? 'Bought from NexaPOS' : 'Order request') }));
     if (o.status !== 'cancelled') card.appendChild(tracker(o));
     var active = ['delivered', 'cancelled'].indexOf(o.status) === -1;
     if (o.eta_date && active) {
@@ -286,8 +634,17 @@
     }
     if (o.status === 'requested') card.appendChild(el('p', { class: 'note info', text: 'We are checking your order. The payment details will show here and arrive by email once we confirm it.' }));
     // (2026-12-21) paid in parts: the parts, what is paid, and what to pay now
-    var partsOpen = !!(o.parts && o.balance_cents > 0 && o.status !== 'cancelled');
-    if (o.parts) {
+    var partsOpen = !!(o.parts && (o.balance_cents > 0 || o.part_payment) && o.status !== 'cancelled');
+    if (o.invoice) {
+      // (owner 2026-12-29 "they just see partial payment and an invoice will be sent soon") never the balance left: only
+      // "Partial payment", and the invoice to pay now once one is sent
+      var due = o.invoice.amount_cents;
+      var bal = el('div', { class: 'parts-box' }, [el('strong', { text: !partsOpen ? 'Fully paid' : due > 0 ? 'Invoice: pay ' + S.money(due) + ' now' : 'Partial payment' })]);
+      if (partsOpen && due <= 0) bal.appendChild(el('p', { class: 'note info', style: 'margin:8px 0 0', text: 'An invoice for the remaining balance will be sent to you soon. You will get it by email and pay it here with M-Pesa.' }));
+      else if (partsOpen) bal.appendChild(el('p', { class: 'soft small', style: 'margin:6px 0 0', text: 'Partial payment received. Pay this invoice here with M-Pesa.' }));
+      else bal.appendChild(el('p', { class: 'soft small', style: 'margin:6px 0 0', text: 'Thank you - this order is fully paid.' }));
+      card.appendChild(bal);
+    } else if (o.parts) {
       var parts = el('div', { class: 'parts-box' }, [el('strong', { text: partsOpen ? 'Pay now: ' + S.money(o.due_now_cents) + ' (part ' + o.parts.part_now + ' of ' + o.parts.list.length + ')' : 'Paid in ' + o.parts.list.length + ' parts' })]);
       o.parts.list.forEach(function (p, i) {
         var done = p.paid_cents >= p.amount_cents;
@@ -321,7 +678,16 @@
     if (o.discount_cents > 0) card.appendChild(el('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0' }, [el('span', { text: 'Coupon ' + o.coupon_code }), el('span', { text: '−' + S.money(o.discount_cents) })]));
     card.appendChild(el('div', { class: 'total' }, [el('span', { text: feeLine ? 'Total' : 'Total (shipping included)' }), el('span', { text: S.money(o.total_cents) + (o.delivery_fee_pending ? ' + delivery' : '') })]));
     var d = o.delivery;
-    card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + d.name + ', ' + d.phone + ' · ' + d.address + ', ' + d.town + (d.notes ? ' · ' + d.notes : '') }));
+    var where = deliverTo(d).concat(d.notes ? [d.notes] : []);
+    if (where.length) card.appendChild(el('p', { class: 'soft small', text: 'Deliver to ' + where.join(' · ') }));
+    if (o.status === 'delivered' && canReview) {
+      var toReview = [];
+      o.items.forEach(function (i) {
+        var item = i.product_id !== null && i.product_id !== undefined ? canReview[i.product_id] : null;
+        if (item && !reviewShown[item.product_id]) { reviewShown[item.product_id] = true; toReview.push(item); }
+      });
+      if (toReview.length) card.appendChild(orderReviews(toReview));
+    }
     var history = el('ol', { class: 'history' });
     o.history.slice().reverse().forEach(function (h) {
       history.appendChild(el('li', {}, [
@@ -346,7 +712,8 @@
 
   /** Ordered -> Confirmed -> Paid -> In preparation -> On the way -> Delivered, with the steps done ticked. */
   function tracker(o) {
-    var steps = ['Ordered', 'Confirmed', 'Paid', 'In preparation', 'On the way', 'Delivered'];
+    // (owner 2026-12-29) something still left to pay: the step says "Part paid", not "Paid"
+    var steps = ['Ordered', 'Confirmed', o.parts && (o.balance_cents > 0 || o.part_payment) ? 'Part paid' : 'Paid', 'In preparation', 'On the way', 'Delivered'];
     var at = { requested: 0, pending_payment: 1, awaiting_payment: 1, paid: 2, processing: 3, shipped: 4, delivered: 5 }[o.status];
     if (at === undefined) at = 0;
     var list = el('ol', { class: 'tracker', 'aria-label': 'Order progress: ' + steps[at] });
@@ -378,7 +745,7 @@
     return el('div', { class: 'mpesa-box' }, [
       el('strong', { text: 'Pay ' + S.money(Math.ceil((o.parts ? o.due_now_cents : o.total_cents) / 100) * 100) + ' with M-Pesa' }),
       last ? el('p', { class: 'small ' + (last.status === 'failed' ? 'warn-text' : ''), style: 'margin:4px 0 8px', text: last.message + (last.status === 'waiting' ? ' (sent to ' + last.phone + ')' : '') })
-        : el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and ' + (o.parts && o.balance_cents > o.due_now_cents ? 'this part is paid.' : 'the order is paid.') }),
+        : el('p', { class: 'small', style: 'margin:4px 0 8px', text: 'You get the M-Pesa PIN prompt on your phone. Enter your PIN and ' + (o.invoice ? 'the invoice is paid.' : o.parts && o.balance_cents > o.due_now_cents ? 'this part is paid.' : 'the order is paid.') }),
       el('label', { class: 'small', text: 'M-Pesa number' }), phone,
       el('div', { class: 'row', style: 'margin-top:8px' }, [button]), message
     ]);
@@ -442,24 +809,85 @@
     });
   }
 
-  function reviewCard(item) {
-    var rating = item.auto ? 0 : (item.rating || 0);
+  /** The review forms on a delivered order: open for what is not reviewed yet, a short line (with Edit) for the rest. */
+  function orderReviews(items) {
+    var waiting = items.filter(function (item) { return !item.rating || item.auto; }).length;
+    var box = el('div', { class: 'order-reviews' }, [
+      el('h3', { text: waiting ? (items.length === 1 ? 'Review what you bought' : 'Review what you bought (' + waiting + ' of ' + items.length + ' to go)') : 'Your reviews' }),
+      waiting ? el('p', { class: 'soft small', style: 'margin:0 0 6px', text: 'Your stars and words help other buyers. What you type is kept on this device until you post it.' }) : null
+    ]);
+    items.forEach(function (item) {
+      if (!item.rating || item.auto || hasDraft(item)) { box.appendChild(reviewCard(item, true)); return; }
+      var line = el('div', { class: 'review-done' }, [
+        el('span', { text: '✓ ' + item.name + ' · ' + '★'.repeat(item.rating) + '☆'.repeat(5 - item.rating) }),
+        el('button', { class: 'btn small', type: 'button', text: 'Edit review', onclick: function () { box.replaceChild(reviewCard(item, true), line); } })
+      ]);
+      box.appendChild(line);
+    });
+    return box;
+  }
+
+  // ---- a review being written is kept on this device (owner 2026-12-28: "save user revies as they type beforeposting so they
+  // can servive a refresh"): stars, words and photos, per account and product, until it is posted (or 30 days pass)
+  var DRAFT_DAYS = 30;
+  function draftKey(item) { return 'nexapos.shop.reviewDraft.' + ((me && (me.username || me.email)) || '') + '.' + item.product_id; }
+  function readDraft(item) {
+    try {
+      var d = JSON.parse(window.localStorage.getItem(draftKey(item)) || 'null');
+      if (!d || typeof d !== 'object' || !(Date.now() - (d.at || 0) < DRAFT_DAYS * 86400000)) return null;
+      return {
+        rating: d.rating >= 1 && d.rating <= 5 ? Math.round(d.rating) : 0,
+        body: typeof d.body === 'string' ? d.body.slice(0, 1000) : '',
+        photos: Array.isArray(d.photos) ? d.photos.filter(function (id) { return typeof id === 'number' && id > 0; }).slice(0, 4) : [],
+        previews: d.previews && typeof d.previews === 'object' ? d.previews : {}
+      };
+    } catch (e) { return null; }
+  }
+  function hasDraft(item) { return readDraft(item) !== null; }
+  function forgetDraft(item) { try { window.localStorage.removeItem(draftKey(item)); } catch (e) { /* private mode */ } }
+  function keepDraft(item, rating, body, photos, previews) {
+    var same = rating === (item.auto ? 0 : (item.rating || 0)) && body === (item.body || '') && photos.join(',') === (item.images || []).join(',');
+    if (same) { forgetDraft(item); return; }
+    var kept = {};
+    photos.forEach(function (id) { if (previews[id]) kept[id] = previews[id]; });
+    var d = { rating: rating, body: body, photos: photos, previews: kept, at: Date.now() };
+    try { window.localStorage.setItem(draftKey(item), JSON.stringify(d)); }
+    catch (e) {
+      // a full device: keep the words and stars at least (the photos stay attached; only their preview is not kept)
+      try { d.previews = {}; window.localStorage.setItem(draftKey(item), JSON.stringify(d)); } catch (e2) { /* private mode */ }
+    }
+  }
+
+  function reviewCard(item, inline) {
+    var draft = readDraft(item);
+    var rating = draft && draft.rating ? draft.rating : (item.auto ? 0 : (item.rating || 0));
     var stars = el('div', { class: 'star-pick', role: 'radiogroup', 'aria-label': 'Stars for ' + item.name });
     function drawStars() {
       while (stars.firstChild) stars.removeChild(stars.firstChild);
       for (var n = 1; n <= 5; n++) {
         (function (n) {
-          stars.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': rating === n ? 'true' : 'false', 'aria-label': n + (n === 1 ? ' star' : ' stars'), text: n <= rating ? '★' : '☆', onclick: function () { rating = n; drawStars(); } }));
+          stars.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': rating === n ? 'true' : 'false', 'aria-label': n + (n === 1 ? ' star' : ' stars'), text: n <= rating ? '★' : '☆', onclick: function () { rating = n; drawStars(); keep(); } }));
         })(n);
       }
     }
     drawStars();
     var text = el('textarea', { maxlength: '1000', rows: '3', placeholder: 'What did you think? (optional)', 'aria-label': 'Your review of ' + item.name });
-    text.value = item.body || '';
+    text.value = draft ? draft.body : (item.body || '');
     var message = el('p', { class: 'msg', role: 'status' });
     // photos with the review (up to 4): shrunk on the phone, sent when chosen, kept with the review when it is posted
-    var photos = (item.images || []).slice();
-    var previews = {};   // a photo just added shows from this phone: the shop serves it only once the review is posted
+    var photos = draft ? draft.photos.slice() : (item.images || []).slice();
+    var previews = draft ? draft.previews : {};   // a photo just added shows from this phone: the shop serves it only once the review is posted
+    function keep() { keepDraft(item, rating, text.value, photos, previews); }
+    text.addEventListener('input', keep);
+    var draftNote = draft ? el('p', { class: 'note info' }, [
+      'We kept the review you were writing. Post it when you are ready. ',
+      el('button', { class: 'linkish', type: 'button', text: 'Start again', onclick: function () {
+        forgetDraft(item);
+        rating = item.auto ? 0 : (item.rating || 0); text.value = item.body || ''; photos = (item.images || []).slice(); previews = {};
+        drawStars(); drawPhotos();
+        if (draftNote.parentNode) draftNote.parentNode.removeChild(draftNote);
+      } })
+    ]) : null;
     var photoBox = el('div', { class: 'review-photos' });
     var file = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: function () {
       var files = Array.prototype.slice.call(file.files || []);
@@ -474,7 +902,7 @@
           if (r.status === 401) { signedOut(); return; }
           if (!r.data.success) { message.className = 'msg err'; message.textContent = r.data.message || 'The photo could not be added.'; return; }
           previews[r.data.id] = shrunk;
-          photos.push(r.data.id); drawPhotos();
+          photos.push(r.data.id); drawPhotos(); keep();
           message.className = 'msg'; message.textContent = 'Photo added. Post the review to share it.';
           next();
         }, function (e) { message.className = 'msg err'; message.textContent = e.message; });
@@ -483,9 +911,15 @@
     function drawPhotos() {
       while (photoBox.firstChild) photoBox.removeChild(photoBox.firstChild);
       photos.forEach(function (imageId, i) {
+        var img = el('img', { src: previews[imageId] || S.imageUrl(imageId), alt: 'Your photo ' + (i + 1) });
+        // a kept photo whose preview was not kept (the shop serves it only once posted): a plain tile, still attached
+        img.onerror = function () {
+          img.onerror = null;
+          if (img.parentNode) img.parentNode.replaceChild(el('span', { class: 'photo-kept', role: 'img', 'aria-label': 'Photo ' + (i + 1) + ' (added)', text: '📷' }), img);
+        };
         photoBox.appendChild(el('span', { class: 'review-photo' }, [
-          el('img', { src: previews[imageId] || S.imageUrl(imageId), alt: 'Your photo ' + (i + 1) }),
-          el('button', { type: 'button', 'aria-label': 'Remove photo ' + (i + 1), text: '✕', onclick: function () { photos.splice(i, 1); drawPhotos(); } })
+          img,
+          el('button', { type: 'button', 'aria-label': 'Remove photo ' + (i + 1), text: '✕', onclick: function () { photos.splice(i, 1); drawPhotos(); keep(); } })
         ]));
       });
       addPhoto.hidden = photos.length >= 4;
@@ -499,12 +933,20 @@
         save.disabled = false;
         if (r.status === 401) { signedOut(); return; }
         message.className = 'msg ' + (r.data.success ? 'ok' : 'err');
+        // (owner 2026-12-28: a buyer saw only "Server error.") no connection or a fault on the shop's side: the review is kept
+        // on this device (keep() runs as they type), so say so and ask them to try again
+        if (!r.data.success && (r.status === 0 || r.status >= 500)) { keep(); message.textContent = (r.status === 0 ? 'No connection.' : 'The shop could not save it just now.') + ' Your review is kept on this device: press ' + save.textContent + ' again in a minute.'; return; }
         message.textContent = r.data.success ? 'Thank you for your review.' : (r.data.message || 'It could not be saved.');
-        if (r.data.success) { item.rating = rating; item.auto = false; save.textContent = 'Update review'; }
+        if (r.data.success) {
+          item.rating = rating; item.auto = false; item.body = text.value; item.images = photos.slice();
+          forgetDraft(item); save.textContent = 'Update review';
+          if (draftNote && draftNote.parentNode) draftNote.parentNode.removeChild(draftNote);
+        }
       });
     } });
-    return el('div', { class: 'card order' }, [
+    return el('div', { class: inline ? 'review-inline' : 'card order' }, [
       el('h3', {}, [el('a', { href: '/shop/#/p/' + item.product_id, text: item.name })]),
+      draftNote,
       item.hidden ? el('p', { class: 'note warn', text: 'Your review of this item is not shown in the shop.' }) : null,
       item.auto ? el('p', { class: 'note info', text: 'This item got an automatic 5-star rating because no review came within 5 days of delivery (the shop shows it as automatic). Give your own stars and words any time.' }) : null,
       el('p', { class: 'soft small', style: 'margin:0 0 4px', text: 'Your stars' }), stars, text, photoBox,
@@ -549,10 +991,21 @@
   function profile(box) {
     box.appendChild(el('div', { class: 'card', style: 'max-width:520px' }, [
       el('h2', { style: 'margin:4px 0 8px;font-size:18px', text: 'My profile' }),
-      me.username ? el('p', {}, [el('span', { class: 'soft small', text: 'Your username' }), el('br'), el('strong', { text: me.username }),
-        el('span', { class: 'soft small', style: 'display:block', text: 'Your reviews show it partly hidden (' + (me.username.length <= 4 ? me.username.slice(0, 1) + '•••' : me.username.slice(0, 2) + '•••' + me.username.slice(-2)) + '); never your email or name.' })]) : null,
-      el('p', {}, [el('span', { class: 'soft small', text: 'Your email' }), el('br'), el('strong', { text: me.email })])
+      me.username ? el('p', {}, [el('span', { class: 'soft small', text: 'Your username' }), el('br'), shown(me.username, hidden(me.username)),
+        el('span', { class: 'soft small', style: 'display:block', text: 'Your reviews and receipts show only its first and last letters (' + hidden(me.username) + '); never your email or name.' })]) : null,
+      el('p', {}, [el('span', { class: 'soft small', text: 'Your email' }), el('br'), shown(me.email, hiddenEmail(me.email))])
     ]));
+  }
+
+  /** (owner 2026-12-28) partly hidden on screen; "Show" for the person themself. */
+  function shown(full, part) {
+    var text = el('strong', { text: part });
+    var button = el('button', { class: 'linkish', type: 'button', style: 'margin-left:8px', text: 'Show', 'aria-pressed': 'false' });
+    button.onclick = function () {
+      var open = button.getAttribute('aria-pressed') !== 'true';
+      text.textContent = open ? full : part; button.textContent = open ? 'Hide' : 'Show'; button.setAttribute('aria-pressed', open ? 'true' : 'false');
+    };
+    return el('span', {}, [text, button]);
   }
 
   function security() {
@@ -626,8 +1079,10 @@
             var out2 = msg();
             totpBox.appendChild(el('ol', { class: 'small', style: 'padding-left:18px' }, [
               el('li', { text: 'Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator...).' }),
-              el('li', {}, ['In the app, add an account with ', el('em', { text: 'Enter a setup key' }), ' and type this key (time based): ', el('div', { class: 'key-words', text: d.key_words })]),
-              el('li', {}, ['On this phone? ', el('a', { href: d.uri, text: 'Open it in the authenticator app' }), ' instead of typing the key.']),
+              // (owner 2026-12-28) a QR code to scan, the key without spaces and a Copy button (QR drawn here: nothing is sent anywhere)
+              el('li', {}, ['In the app, add an account and scan this QR code:', totpQr(d.uri)]),
+              el('li', {}, ['Or choose ', el('em', { text: 'Enter a setup key' }), ' and paste this key (time based): ', el('div', { class: 'key-words', text: totpKey(d) }), copyKeyButton(totpKey(d))]),
+              el('li', {}, ['On this phone? ', el('a', { href: d.uri, text: 'Open it in the authenticator app' }), ' instead.']),
               el('li', { text: 'Type the 6-digit code the app shows:' })
             ]));
             totpBox.appendChild(el('div', { class: 'row' }, [code, confirmBtn]));

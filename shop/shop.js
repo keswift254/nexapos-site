@@ -27,15 +27,22 @@
     return null;
   }
   /** A dot colour for a colour choice the owner typed ("Mint green", "Phantom Black", "Sky blue"), or null when unknown. */
-  var COLOUR_WORDS = { mint: '#98e0c2', cream: '#efe6d2', graphite: '#4a4b52', midnight: '#1f2937', starlight: '#f2ead9', titanium: '#8a8a8f',
-    champagne: '#e9d8b4', bronze: '#a97142', burgundy: '#7f1d2d', rosegold: '#e8b7a6', spacegrey: '#5b5d63', spacegray: '#5b5d63', phantomblack: '#1c1c1e', pinkgold: '#e8c4b8' };
+  // (2026-12-28) "titanium", "metallic"... only name the finish: "Black Titanium" is black, "Blue Titanium" blue; alone they are grey
+  var COLOUR_WORDS = { mint: '#98e0c2', cream: '#efe6d2', graphite: '#4a4b52', midnight: '#1f2937', starlight: '#f2ead9',
+    champagne: '#e9d8b4', bronze: '#a97142', burgundy: '#7f1d2d', rosegold: '#e8b7a6', spacegrey: '#5b5d63', spacegray: '#5b5d63', phantomblack: '#1c1c1e', pinkgold: '#e8c4b8',
+    naturaltitanium: '#a8a296', deserttitanium: '#bfa48f', whitetitanium: '#ecebe6', blacktitanium: '#3b3b3d', bluetitanium: '#3f4b5c', natural: '#a8a296' };
+  var FINISH_WORDS = { titanium: '#8a8a8f', metallic: '#8a8a8f', steel: '#8a8a8f', aluminium: '#b8bcc2', aluminum: '#b8bcc2', matte: null, glossy: null };
   function swatchColour(label) {
-    var words = String(label || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
-    var joined = words.join('');
+    var all = String(label || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+    var joined = all.join('');
     if (COLOUR_WORDS[joined]) return COLOUR_WORDS[joined];
+    var words = all.filter(function (w) { return !(w in FINISH_WORDS); });
+    var plain = words.join('');
+    if (plain && COLOUR_WORDS[plain]) return COLOUR_WORDS[plain];
     for (var i = 0; i < words.length; i++) if (COLOUR_WORDS[words[i]]) return COLOUR_WORDS[words[i]];
-    var tries = [joined].concat(words.slice().reverse());
+    var tries = (plain ? [plain] : []).concat(words.slice().reverse());
     for (var j = 0; j < tries.length; j++) if (window.CSS && CSS.supports && CSS.supports('color', tries[j])) return tries[j];
+    for (var k = 0; k < all.length; k++) if (FINISH_WORDS[all[k]]) return FINISH_WORDS[all[k]];
     return null;
   }
   /** Coloured dots under a product's photo in the list: up to 4, then "+3" (like phone shops show their colours). */
@@ -242,9 +249,9 @@
           if (Math.min.apply(null, extras) !== Math.max.apply(null, extras)) open = true;
           price += Math.min.apply(null, extras);
         });
-        // (owner 2026-12-21) a price for each storage + condition pair: the pairs still possible with what is chosen
+        // (owner 2026-12-21) a price for each mix of choices (2026-12-28: any groups): the mixes still possible with what is chosen
         if (S.hasPairs(p)) {
-          var left = p.options.prices.filter(function (x) { return (!chosen.storage || x.storage === chosen.storage) && (!chosen.condition || x.condition === chosen.condition); });
+          var left = p.options.prices.filter(function (x) { return priceGroups.every(function (g) { return !chosen[g] || x[g] === chosen[g]; }); });
           var pairExtras = (left.length ? left : p.options.prices).map(function (x) { return x.extra_cents; });
           if (Math.min.apply(null, pairExtras) !== Math.max.apply(null, pairExtras)) open = true;
           price += Math.min.apply(null, pairExtras);
@@ -259,12 +266,18 @@
           if (p.sale_ends) wasText.appendChild(el('span', { class: 'soft', text: ' · offer ends ' + day(p.sale_ends + ' 12:00:00') }));
         }
       }
-      // with pair prices, a storage or condition the owner does not sell in any pair is greyed out, and so is a condition
-      // not sold in the storage chosen; choosing a storage drops a condition it is not sold in
+      // with a price table, a choice the owner does not sell in any mix is greyed out, and so is one not sold with the
+      // choices made above it (e.g. a colour not sold in the storage chosen); choosing drops a choice below it that no longer fits
       var redraws = [];
+      var priceGroups = S.priceGroups(p);
+      function above(group) { return priceGroups.slice(0, priceGroups.indexOf(group)); }
       function sold(group, label) {
-        if (!S.hasPairs(p) || (group !== 'storage' && group !== 'condition')) return true;
-        return p.options.prices.some(function (x) { return x[group] === label && (group !== 'condition' || !chosen.storage || x.storage === chosen.storage); });
+        if (priceGroups.indexOf(group) < 0) return true;
+        return p.options.prices.some(function (x) { return x[group] === label && above(group).every(function (g) { return !chosen[g] || x[g] === chosen[g]; }); });
+      }
+      function notSoldWords(group) {
+        var made = above(group).filter(function (g) { return chosen[g]; }).map(function (g) { return g === 'condition' ? S.conditionWords(chosen[g]) : chosen[g]; });
+        return 'Not available' + (made.length ? ' in ' + made.join(' ') : '');
       }
       S.GROUPS.forEach(function (g) {
         var choices = (p.options || {})[g[0]];
@@ -279,10 +292,15 @@
             var dotColour = g[0] === 'colour' ? swatchColour(o.label) : null, dot = null;
             if (dotColour) { dot = el('span', { class: 'chip-dot', 'aria-hidden': 'true' }); dot.style.background = dotColour; }
             row.appendChild(el('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', class: on ? 'on' : '', disabled: !can,
-              title: can ? '' : 'Not available' + (g[0] === 'condition' && chosen.storage ? ' in ' + chosen.storage : ''),
+              title: can ? '' : notSoldWords(g[0]),
               text: dot ? null : g[0] === 'condition' ? S.conditionWords(o.label) : o.label, onclick: function () {
                 chosen[g[0]] = o.label;
-                if (g[0] === 'storage' && S.hasPairs(p) && chosen.condition && S.pairExtra(p, chosen.storage, chosen.condition) === null) delete chosen.condition;
+                // a choice below that no longer fits is dropped; when only one is left (512GB: only Natural Titanium), it is chosen
+                if (priceGroups.indexOf(g[0]) >= 0) priceGroups.slice(priceGroups.indexOf(g[0]) + 1).forEach(function (later) {
+                  if (chosen[later] && !sold(later, chosen[later])) delete chosen[later];
+                  var can = ((p.options || {})[later] || []).filter(function (c) { return sold(later, c.label); });
+                  if (!chosen[later] && can.length === 1) { chosen[later] = can[0].label; if (can[0].image_id) showPhoto(can[0].image_id); }
+                });
                 redraws.forEach(function (f) { f(); }); drawPrice(); added.textContent = '';
                 if (o.image_id) showPhoto(o.image_id); // the colour's own photo
               } }, dot ? [dot, o.label] : null));
@@ -615,7 +633,8 @@
     payChoices.push(choice('request', 'Send an order request', 'We confirm your order first, then send you the payment details here and by email.'));
     var form = el('form', { class: 'card' }, [
       el('h2', { text: 'Delivery' }),
-      el('p', { class: 'soft small', text: 'Signed in as ' + me.email }),
+      // (owner 2026-12-28) never the email on screen: the username, only its first and last letters
+      el('p', { class: 'soft small', text: me.username ? 'Signed in as ' + (me.username.length <= 2 ? me.username.charAt(0) + '•••' : me.username.charAt(0) + '•••' + me.username.slice(-1)) : 'Signed in' }),
       summary, fieldsBox,
       el('label', { for: 'd-region', text: 'Delivery town (for the last-mile delivery fee)' }), region, picked
     ].concat(notes.nodes, [
